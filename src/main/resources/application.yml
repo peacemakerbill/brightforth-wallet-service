@@ -36,3 +36,6 @@ mpesa:
   passkey: ${MPESA_PASSKEY:}
   callback-url: ${MPESA_CALLBACK_URL:}
   callback-secret: ${MPESA_CALLBACK_SECRET:}
+
+console:
+  enabled: ${CONSOLE_ENABLED:true}

@@ -1,0 +1,14 @@
+# Deploying brightforth-wallet-service
+
+All options build the `Dockerfile` in the repository root. Set the variables from `env/production.env.example` on the platform, and use a MongoDB that runs as a replica set (Atlas does).
+
+| Platform | File | How |
+|---|---|---|
+| Render | `render.yaml` | New Blueprint, set the blueprint path to `deploy/render.yaml`, then add the remaining variables |
+| Fly.io | `fly.toml` | From the repository root: `fly deploy -c deploy/fly.toml` |
+| Railway | `railway.json` | Point the service's config file path at `deploy/railway.json` |
+| Coolify or a VPS | `docker-compose.coolify.yml` | Copy `env/production.env.example` to `env/production.env`, fill it in, then `docker compose -f deploy/docker-compose.coolify.yml up -d --build` |
+
+These files are a starting point and have not been run against the platforms yet.
+
+Before going live: use new secrets (not the ones from your laptop), set `ALLOWED_ORIGINS` to your real frontend URL, keep `CONSOLE_ENABLED=false`, and never expose `/internal/**` to the internet.

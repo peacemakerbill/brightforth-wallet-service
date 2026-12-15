@@ -1,0 +1,122 @@
+// Shared console runtime: session, API calls with a traffic log, and small UI helpers.
+const PORTS = {auth: 9101, social: 9102, messenger: 9103, funding: 9104, wallet: 9105, ai: 9106};
+const host = location.hostname || 'localhost';
+const url = (svc, path) => `${location.protocol}//${host}:${PORTS[svc]}${path}`;
+const store = {
+  get token() { try { return sessionStorage.getItem('bf.token'); } catch { return this._t || null; } },
+  set token(v) { this._t = v; try { v ? sessionStorage.setItem('bf.token', v) : sessionStorage.removeItem('bf.token'); } catch {} },
+  user: null,
+};
+const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+const kes = c => 'KES ' + (Number(c || 0) / 100).toLocaleString('en-KE', {minimumFractionDigits: 2});
+const cents = s => Math.round(parseFloat(s || 0) * 100);
+const list = s => (s || '').split(',').map(x => x.trim()).filter(Boolean);
+
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat().filter(k => k != null && k !== false));
+  return e;
+}
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+const SECRET_KEYS = /password|token|idNumber/i;
+const redact = v => JSON.parse(JSON.stringify(v ?? null), (k, x) => SECRET_KEYS.test(k) && x ? '***' : x);
+function logCall(method, path, status, req, res) {
+  const d = h('details', {},
+    h('summary', {}, h('span', {class: status && status < 400 ? 'ok' : 'bad'}, String(status || 'ERR')), ` ${method} ${path}`),
+    req != null ? h('pre', {}, 'request\n' + JSON.stringify(redact(req), null, 2)) : null,
+    h('pre', {}, 'response\n' + JSON.stringify(redact(res), null, 2)));
+  const log = document.getElementById('log');
+  log.prepend(d);
+  while (log.children.length > 100) log.lastChild.remove();
+}
+async function api(svc, method, path, body, headers = {}) {
+  const full = url(svc, path);
+  let r;
+  try {
+    r = await fetch(full, {method, body: body === undefined ? undefined : JSON.stringify(body), headers: {
+      ...(body === undefined ? {} : {'Content-Type': 'application/json'}),
+      ...(store.token ? {Authorization: 'Bearer ' + store.token} : {}), ...headers}});
+  } catch (e) {
+    logCall(method, full, 0, body, String(e));
+    throw new Error(`Cannot reach the ${svc} service on port ${PORTS[svc]}. Is it running?`);
+  }
+  const raw = await r.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch { data = raw; }
+  logCall(method, full, r.status, body, data);
+  if (!r.ok) throw new Error((data && data.message) || `Request failed (${r.status})`);
+  return data;
+}
+async function attempt(fn) { try { await fn(); } catch (e) { toast(e.message); } }
+
+function field(f) {
+  let input;
+  if (f.options) input = h('select', {name: f.name}, f.options.map(o => h('option', {value: o}, o)));
+  else if (f.type === 'textarea') input = h('textarea', {name: f.name, placeholder: f.hint || ''});
+  else input = h('input', {name: f.name, type: f.type || 'text', placeholder: f.hint || ''});
+  if (f.value != null) input.value = f.value;
+  return h('label', {}, f.label, input);
+}
+function form(title, fields, button, submit) {
+  const b = h('button', {class: 'btn'}, button);
+  const f = h('form', {class: 'card'}, h('h3', {}, title), h('div', {class: 'grid'}, fields.map(field)), h('div', {class: 'row'}, b));
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    b.disabled = true;
+    await attempt(() => submit(Object.fromEntries(new FormData(f))));
+    b.disabled = false;
+  });
+  return f;
+}
+const btn = (text, fn, cls = '') => h('button', {class: 'btn ' + cls, type: 'button', onclick: () => attempt(fn)}, text);
+const empty = text => h('div', {class: 'card muted'}, text);
+
+let TABS = [], current = 0, cleanup = null;
+async function show(i) {
+  if (cleanup) { cleanup(); cleanup = null; }
+  current = i;
+  renderNav();
+  const t = visibleTabs()[i];
+  const body = h('div', {}, h('p', {class: 'muted'}, 'Loading...'));
+  document.getElementById('main').replaceChildren(h('h2', {}, t.title), h('p', {class: 'sub'}, t.sub || ''), body);
+  try { const out = [].concat(await t.render()); body.replaceChildren(...out); }
+  catch (e) { body.replaceChildren(empty(e.message)); }
+}
+const refresh = () => show(current);
+const visibleTabs = () => TABS.filter(t => !t.admin || store.user?.role === 'ADMIN');
+function renderNav() {
+  const nav = document.getElementById('nav');
+  const tabs = visibleTabs();
+  const item = (t, i) => h('button', {class: i === current ? 'on' : '', onclick: () => show(i)}, t.title);
+  nav.replaceChildren(...tabs.flatMap((t, i) => t.admin && !tabs[i - 1]?.admin ? [h('h4', {}, 'Admin'), item(t, i)] : [item(t, i)]));
+  const who = document.getElementById('who');
+  who.replaceChildren(h('span', {}, `${store.user.name} (${store.user.role})  `), btn('Sign out', () => { store.token = null; location.reload(); }, 'alt'));
+}
+function loginScreen(start) {
+  document.getElementById('nav').replaceChildren();
+  document.getElementById('main').replaceChildren(
+    h('h2', {}, 'Sign in'), h('p', {class: 'sub'}, 'Uses the auth service on port 9101. New here? Register in the auth console or the app.'),
+    form('Account', [{name: 'email', label: 'Email', type: 'email'}, {name: 'password', label: 'Password', type: 'password'}], 'Sign in', async v => {
+      const r = await api('auth', 'POST', '/api/v1/auth/login', v);
+      store.token = r.token; store.user = r.user; start();
+    }),
+    ...(window.signedOutExtras ? window.signedOutExtras(start) : []));
+}
+async function boot(service, tabs) {
+  TABS = tabs;
+  document.getElementById('service').textContent = service + ' console';
+  document.getElementById('links').replaceChildren(...Object.keys(PORTS).flatMap(s => [h('a', {href: url(s, '/console')}, s), ' ']));
+  const start = () => show(0);
+  if (store.token) {
+    try { store.user = await api('auth', 'GET', '/api/v1/auth/me'); return start(); } catch { store.token = null; }
+  }
+  loginScreen(start);
+}

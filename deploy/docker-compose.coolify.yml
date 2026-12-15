@@ -1,0 +1,11 @@
+services:
+  brightforth-wallet-service:
+    build:
+      context: ..
+    env_file:
+      - env/production.env
+    environment:
+      PORT: "9105"
+    expose:
+      - "9105"
+    restart: unless-stopped
