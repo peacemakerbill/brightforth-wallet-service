@@ -1,0 +1,38 @@
+server:
+  port: ${SERVER_PORT:9105}
+
+spring:
+  application:
+    name: brightforth-wallet-service
+  config:
+    import: "optional:file:.env[.properties]"
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://localhost:27027/brightforth_wallet?replicaSet=rs0&directConnection=true}
+  data:
+    mongodb:
+      auto-index-creation: true
+  web:
+    error:
+      include-message: never
+      include-stacktrace: never
+
+jwt:
+  secret: ${JWT_SECRET}
+
+internal:
+  api-key: ${INTERNAL_API_KEY}
+
+app:
+  allowed-origins: ${ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*}
+
+wallet:
+  dev-topup: ${WALLET_DEV_TOPUP:false}
+
+mpesa:
+  base-url: ${MPESA_BASE_URL:https://sandbox.safaricom.co.ke}
+  consumer-key: ${MPESA_CONSUMER_KEY:}
+  consumer-secret: ${MPESA_CONSUMER_SECRET:}
+  shortcode: ${MPESA_SHORTCODE:174379}
+  passkey: ${MPESA_PASSKEY:}
+  callback-url: ${MPESA_CALLBACK_URL:}
+  callback-secret: ${MPESA_CALLBACK_SECRET:}
