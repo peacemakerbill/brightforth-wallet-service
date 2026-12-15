@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 24" role="presentation">
+<rect x="40" y="11" width="1200" height="2" rx="1" fill="#C9A84C" opacity=".25"/>
+<rect y="10" width="190" height="4" rx="2" fill="#C9A84C"><animate attributeName="x" values="40;1050;40" dur="7s" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1" repeatCount="indefinite"/></rect>
+<circle cy="12" r="8" fill="#2E6B5B" stroke="#C9A84C" stroke-width="3"><animate attributeName="cx" values="230;1240;230" dur="7s" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1" repeatCount="indefinite"/></circle>
+</svg>
