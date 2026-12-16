@@ -98,6 +98,14 @@ async function confirmed(fn) {
     return await fn({'X-Confirm-Token': r.token});
   }
 }
+const b64enc = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64dec = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function passkeySignIn(start) {
+  const o = await api('auth', 'POST', '/api/v1/auth/passkey/options', {});
+  const c = await navigator.credentials.get({publicKey: {challenge: b64dec(o.challenge), rpId: o.rpId, userVerification: 'required'}});
+  adopt(await api('auth', 'POST', '/api/v1/auth/passkey/login', {id: b64enc(c.rawId), authenticatorData: b64enc(c.response.authenticatorData), clientDataJSON: b64enc(c.response.clientDataJSON), signature: b64enc(c.response.signature)}));
+  start();
+}
 async function attempt(fn) { try { await fn(); } catch (e) { toast(e.message); } }
 
 function field(f) {
@@ -160,6 +168,7 @@ function loginScreen(start) {
       }
       start();
     }),
+    h('div', {class: 'row'}, btn('Sign in with a passkey', () => passkeySignIn(start), 'alt')),
     ...(window.signedOutExtras ? window.signedOutExtras(start) : []));
 }
 async function boot(service, tabs) {
