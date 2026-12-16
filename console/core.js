@@ -155,7 +155,7 @@ function loginScreen(start) {
   document.getElementById('nav').replaceChildren();
   document.getElementById('main').replaceChildren(
     h('h2', {}, 'Sign in'), h('p', {class: 'sub'}, 'Uses the auth service on port 9101. New here? Register in the auth console or the app.'),
-    form('Account', [{name: 'email', label: 'Email', type: 'email'}, {name: 'password', label: 'Password', type: 'password'}], 'Sign in', async v => {
+    form('Account', [{name: 'email', label: 'Email or username'}, {name: 'password', label: 'Password', type: 'password'}], 'Sign in', async v => {
       let body = v;
       for (;;) {
         try { adopt(await api('auth', 'POST', '/api/v1/auth/login', body)); break; }
