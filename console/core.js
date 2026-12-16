@@ -84,7 +84,7 @@ async function api(svc, method, path, body, headers = {}) {
   let data = null;
   try { data = raw ? JSON.parse(raw) : null; } catch { data = raw; }
   logCall(method, full, r.status, body, data);
-  if (!r.ok) throw Object.assign(new Error((data && data.message) || `Request failed (${r.status})`), {status: r.status});
+  if (!r.ok) throw Object.assign(new Error((data && data.message) || `Request failed (${r.status})`), {status: r.status, body: data});
   return data;
 }
 async function confirmed(fn) {
@@ -151,23 +151,76 @@ function renderNav() {
   const who = document.getElementById('who');
   who.replaceChildren(h('span', {}, `${store.user.name} (${store.user.role})  `), btn('Sign out', signOut, 'alt'));
 }
+const WAYS = {totp: 'Use my authenticator app', otp: 'Send me an OTP', prompt: 'Get a prompt and enter a number'};
+function secondStep(v, step, start, box) {
+  let timer = null;
+  const stop = () => { clearInterval(timer); timer = null; };
+  const done = r => { stop(); adopt(r); start(); };
+  const pick = async method => {
+    stop();
+    try { done(await api('auth', 'POST', '/api/v1/auth/login', {...v, method})); }
+    catch (e) { if (e.status === 428) draw(e.body); else toast(e.message); }
+  };
+  function draw(s) {
+    const ways = s.methods.filter(m => m !== s.method || m === 'otp').map(m =>
+      btn(m === 'otp' && s.method === 'otp' ? 'Send the OTP again' : WAYS[m], () => pick(m), 'alt'));
+    const body = s.method === 'prompt'
+      ? h('div', {class: 'card'}, h('h3', {}, 'Check your other device'), h('p', {class: 'muted'}, s.message),
+          h('p', {style: 'font-size:56px;font-weight:700;text-align:center;margin:12px 0'}, String(s.number)))
+      : form(s.message, [{name: 'code', label: 'Code'}], 'Verify', async f => done(await api('auth', 'POST', '/api/v1/auth/login', {...v, method: s.method, code: f.code})));
+    box.replaceChildren(body, h('h4', {}, 'Try another way'), h('div', {class: 'row'}, ways));
+    if (s.method === 'prompt') {
+      let busy = false;
+      timer = setInterval(async () => {
+        if (!box.isConnected) return stop();
+        if (busy) return;
+        busy = true;
+        try {
+          const r = await api('auth', 'POST', '/api/v1/auth/login/prompt', {id: s.promptId, secret: s.promptSecret});
+          if (r.token && timer) done(r);
+        } catch (e) { stop(); toast(e.message); }
+        busy = false;
+      }, 2500);
+    }
+  }
+  draw(step);
+}
+let promptTimer = null;
+function watchPrompts() {
+  if (promptTimer) return;
+  let open = null;
+  promptTimer = setInterval(async () => {
+    if (open || !store.token || document.hidden) return;
+    try {
+      const token = await freshToken();
+      const r = await fetch(url('auth', '/api/v1/auth/security/prompts'), {headers: {Authorization: 'Bearer ' + token}});
+      if (!r.ok) return;
+      const p = (await r.json())[0];
+      if (!p || open) return;
+      const close = () => { open.remove(); open = null; };
+      const answer = body => attempt(async () => {
+        try { await api('auth', 'POST', '/api/v1/auth/security/prompts/' + p.id, body); toast(body.deny ? 'Sign-in blocked' : 'Sign-in approved'); }
+        finally { close(); }
+      });
+      const input = h('input', {inputmode: 'numeric', maxlength: '2', placeholder: 'Number'});
+      open = h('div', {class: 'card', style: 'position:fixed;right:16px;bottom:16px;z-index:50;max-width:320px'},
+        h('h3', {}, 'Is it you trying to sign in?'),
+        h('p', {class: 'muted'}, `${p.device} (${p.ip}). Enter the number shown on that screen.`), input,
+        h('div', {class: 'row'}, btn('Approve', () => answer({number: parseInt(input.value, 10) || 0})), btn("It's not me", () => answer({deny: true}), 'alt')));
+      document.body.append(open);
+    } catch {}
+  }, 4000);
+}
 function loginScreen(start) {
   document.getElementById('nav').replaceChildren();
+  const box = h('div', {},
+    form('Account', [{name: 'email', label: 'Email or username'}, {name: 'password', label: 'Password', type: 'password'}], 'Sign in', async v => {
+      try { adopt(await api('auth', 'POST', '/api/v1/auth/login', v)); start(); }
+      catch (e) { if (e.status === 428 && e.body?.methods) secondStep(v, e.body, start, box); else throw e; }
+    }));
   document.getElementById('main').replaceChildren(
     h('h2', {}, 'Sign in'), h('p', {class: 'sub'}, 'Uses the auth service on port 9101. New here? Register in the auth console or the app.'),
-    form('Account', [{name: 'email', label: 'Email or username'}, {name: 'password', label: 'Password', type: 'password'}], 'Sign in', async v => {
-      let body = v;
-      for (;;) {
-        try { adopt(await api('auth', 'POST', '/api/v1/auth/login', body)); break; }
-        catch (e) {
-          if (e.status !== 428 && !(e.status === 401 && body.code)) throw e;
-          const code = prompt(e.message);
-          if (!code) return;
-          body = {...v, code};
-        }
-      }
-      start();
-    }),
+    box,
     h('div', {class: 'row'}, btn('Sign in with a passkey', () => passkeySignIn(start), 'alt')),
     ...(window.signedOutExtras ? window.signedOutExtras(start) : []));
 }
@@ -175,7 +228,7 @@ async function boot(service, tabs) {
   TABS = tabs;
   document.getElementById('service').textContent = service + ' console';
   document.getElementById('links').replaceChildren(...Object.keys(PORTS).flatMap(s => [h('a', {href: url(s, '/console')}, s), ' ']));
-  const start = () => show(0);
+  const start = () => { watchPrompts(); show(0); };
   if (store.token) {
     try { store.user = await api('auth', 'GET', '/api/v1/auth/me'); return start(); } catch { store.token = null; }
   }
