@@ -87,6 +87,17 @@ async function api(svc, method, path, body, headers = {}) {
   if (!r.ok) throw Object.assign(new Error((data && data.message) || `Request failed (${r.status})`), {status: r.status});
   return data;
 }
+async function confirmed(fn) {
+  try { return await fn({}); }
+  catch (e) {
+    if (e.status !== 428) throw e;
+    const password = prompt('Confirm it is you. Your password:');
+    if (password == null) throw new Error('Cancelled');
+    const code = prompt('Authenticator code (leave empty if you do not use one):') || '';
+    const r = await api('auth', 'POST', '/api/v1/auth/security/confirm', {password, code});
+    return await fn({'X-Confirm-Token': r.token});
+  }
+}
 async function attempt(fn) { try { await fn(); } catch (e) { toast(e.message); } }
 
 function field(f) {

@@ -24,7 +24,7 @@ boot('wallet', [
     form('Withdraw to M-Pesa', [{name: 'phone', label: 'Phone', hint: '254712345678'}, {name: 'amount', label: 'Amount in KES', type: 'number'}], 'Request withdrawal', async v => {
       const body = {phone: v.phone, amount: cents(v.amount)}, slot = JSON.stringify(body);
       if (!keys.has(slot)) keys.set(slot, uid());
-      await api('wallet', 'POST', '/api/v1/wallet/withdrawals', body, {'Idempotency-Key': keys.get(slot)});
+      await confirmed(h => api('wallet', 'POST', '/api/v1/wallet/withdrawals', body, {'Idempotency-Key': keys.get(slot), ...h}));
       keys.delete(slot); toast('Withdrawal requested'); show(0);
     })},
   {title: 'Withdrawals', admin: true, roles: ['FINANCE'], sub: 'Pay on M-Pesa first, then record the receipt here.', render: async () => {

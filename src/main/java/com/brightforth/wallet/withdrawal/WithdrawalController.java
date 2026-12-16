@@ -32,12 +32,32 @@ public class WithdrawalController {
     private final Ledger ledger;
     private final MongoTemplate mongo;
 
-    public WithdrawalController(Ledger ledger, MongoTemplate mongo) {
+    private final java.security.PublicKey confirmKey;
+
+    public WithdrawalController(Ledger ledger, MongoTemplate mongo,
+                                @org.springframework.beans.factory.annotation.Value("${jwt.public-key}") String publicKey) {
         this.ledger = ledger; this.mongo = mongo;
+        this.confirmKey = com.brightforth.wallet.config.JwtKeys.publicKey(publicKey);
+    }
+
+    /** Money leaving the platform needs proof that the owner just re-entered their password. */
+    private void requireConfirmation(String userId, String token) {
+        if (token != null) {
+            try {
+                io.jsonwebtoken.Claims c = io.jsonwebtoken.Jwts.parser().verifyWith(confirmKey).build().parseSignedClaims(token).getPayload();
+                if ("confirm".equals(c.get("purpose", String.class)) && userId.equals(c.getSubject())) return;
+            } catch (RuntimeException ignored) {
+                // Falls through to the refusal below.
+            }
+        }
+        throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED, "Confirm your password to continue");
     }
 
     @PostMapping("/api/v1/wallet/withdrawals")
-    public Withdrawal create(Principal me, @RequestHeader("Idempotency-Key") String key, @Valid @RequestBody NewWithdrawal req) {
+    public Withdrawal create(Principal me, @RequestHeader("Idempotency-Key") String key,
+                             @RequestHeader(value = "X-Confirm-Token", required = false) String proof,
+                             @Valid @RequestBody NewWithdrawal req) {
+        requireConfirmation(me.getName(), proof);
         String id = me.getName() + ":" + key;
         Withdrawal w = new Withdrawal();
         w.id = id; w.userId = me.getName(); w.phone = req.phone(); w.amount = req.amount(); w.status = "NEW";
