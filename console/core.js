@@ -84,7 +84,7 @@ async function api(svc, method, path, body, headers = {}) {
   let data = null;
   try { data = raw ? JSON.parse(raw) : null; } catch { data = raw; }
   logCall(method, full, r.status, body, data);
-  if (!r.ok) throw new Error((data && data.message) || `Request failed (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error((data && data.message) || `Request failed (${r.status})`), {status: r.status});
   return data;
 }
 async function attempt(fn) { try { await fn(); } catch (e) { toast(e.message); } }
@@ -137,7 +137,16 @@ function loginScreen(start) {
   document.getElementById('main').replaceChildren(
     h('h2', {}, 'Sign in'), h('p', {class: 'sub'}, 'Uses the auth service on port 9101. New here? Register in the auth console or the app.'),
     form('Account', [{name: 'email', label: 'Email', type: 'email'}, {name: 'password', label: 'Password', type: 'password'}], 'Sign in', async v => {
-      adopt(await api('auth', 'POST', '/api/v1/auth/login', v));
+      let body = v;
+      for (;;) {
+        try { adopt(await api('auth', 'POST', '/api/v1/auth/login', body)); break; }
+        catch (e) {
+          if (e.status !== 428 && !(e.status === 401 && body.code)) throw e;
+          const code = prompt(e.message);
+          if (!code) return;
+          body = {...v, code};
+        }
+      }
       start();
     }),
     ...(window.signedOutExtras ? window.signedOutExtras(start) : []));
