@@ -2,8 +2,6 @@ package com.brightforth.wallet.config;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,7 +10,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
-import javax.crypto.SecretKey;
+import java.security.PublicKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,11 +38,11 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain chain(HttpSecurity http,
-                              @Value("${jwt.secret}") String secret,
+                              @Value("${jwt.public-key}") String publicKey,
                               @Value("${internal.api-key}") String internalKey,
                               @Value("${app.allowed-origins}") List<String> origins) throws Exception {
         if (internalKey.length() < 32) throw new IllegalStateException("INTERNAL_API_KEY must be at least 32 characters");
-        SecretKey key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret.trim()));
+        PublicKey key = JwtKeys.publicKey(publicKey);
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOriginPatterns(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
@@ -69,10 +67,10 @@ public class SecurityConfig {
     }
 
     static final class AuthFilter extends OncePerRequestFilter {
-        private final SecretKey key;
+        private final PublicKey key;
         private final byte[] internalKey;
 
-        AuthFilter(SecretKey key, String internalKey) {
+        AuthFilter(PublicKey key, String internalKey) {
             this.key = key;
             this.internalKey = internalKey.getBytes(StandardCharsets.UTF_8);
         }

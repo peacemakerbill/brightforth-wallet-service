@@ -119,7 +119,7 @@ Values are read from the environment or from a `.env` file in the project root. 
 |---|---|
 | `SERVER_PORT` | HTTP port of the service |
 | `MONGODB_URI` | MongoDB connection string. Must point at a replica set |
-| `JWT_SECRET` | Base64 key for signing and verifying tokens. Identical in all six services |
+| `JWT_PUBLIC_KEY` | RSA public key that verifies tokens (Base64 DER). Identical in all six services |
 | `INTERNAL_API_KEY` | Key for service to service calls, 32+ characters. Identical in all six services |
 | `ALLOWED_ORIGINS` | Browser origins allowed by CORS, comma separated |
 | `WALLET_DEV_TOPUP` | `true` enables fake test money. Keep `false` in production |
@@ -237,9 +237,9 @@ brightforth-wallet-service
 
 | Symptom | What to check |
 |---|---|
-| Service exits on startup | `.env` exists and `JWT_SECRET` and `INTERNAL_API_KEY` are filled in. Read the last lines of the log |
+| Service exits on startup | `.env` exists and `JWT_PUBLIC_KEY` and `INTERNAL_API_KEY` are filled in. Read the last lines of the log |
 | Cannot connect to MongoDB | `systemctl status mongod` shows it running, and `mongosh --eval "rs.status().ok"` prints `1` |
-| 401 on every request | The token expired (2 hours), or `JWT_SECRET` differs from the auth service |
+| 401 on every request | The token expired (2 hours), or `JWT_PUBLIC_KEY` differs from the auth service |
 | CORS error in the browser | Your frontend origin is listed in `ALLOWED_ORIGINS` |
 | Port already in use | Find the process with `lsof -i :9105`, or set `SERVER_PORT` |
 
