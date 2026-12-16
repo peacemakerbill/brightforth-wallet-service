@@ -32,7 +32,7 @@ public class WalletController {
     }
 
     @GetMapping("/api/v1/wallet/history")
-    public List<Map> history(Principal me) {
+    public List<Map<String, Object>> history(Principal me) {
         return ledger.history("user:" + me.getName());
     }
 

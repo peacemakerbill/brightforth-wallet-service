@@ -82,7 +82,7 @@ public class Ledger {
                 UpdateResult r = mongo.updateFirst(
                         Query.query(Criteria.where("_id").is(l.account()).and("balance").gte(-l.delta())), inc, ACCOUNTS);
                 if (r.getModifiedCount() != 1) {
-                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Insufficient balance");
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Insufficient balance");
                 }
             } else {
                 mongo.upsert(Query.query(Criteria.where("_id").is(l.account())), inc, ACCOUNTS);
@@ -100,10 +100,10 @@ public class Ledger {
         return d == null ? 0L : ((Number) d.get("balance")).longValue();
     }
 
-    public List<Map> history(String account) {
+    public List<Map<String, Object>> history(String account) {
         Query q = Query.query(Criteria.where("lines.account").is(account)).limit(100);
         q.with(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "at"));
         q.fields().include("type", "lines", "at");
-        return mongo.find(q, Map.class, JOURNAL);
+        return mongo.find(q, Document.class, JOURNAL).stream().<Map<String, Object>>map(d -> d).toList();
     }
 }

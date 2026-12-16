@@ -221,8 +221,8 @@ brightforth-wallet-service
 │   ├── config/          security, JWT filter, errors, console endpoint
 │   └── ...              controllers, documents and domain logic
 ├── src/main/resources
-│   ├── application.yml
-│   └── console/         browser console (HTML, CSS, JS)
+│   └── application.yml
+├── console/             browser console (HTML, CSS, JS)
 ├── postman/             Postman collection
 ├── deploy/              Render, Fly.io, Railway, Coolify
 ├── docs/assets/         images used by this README
