@@ -5,8 +5,39 @@ const url = (svc, path) => `${location.protocol}//${host}:${PORTS[svc]}${path}`;
 const store = {
   get token() { try { return sessionStorage.getItem('bf.token'); } catch { return this._t || null; } },
   set token(v) { this._t = v; try { v ? sessionStorage.setItem('bf.token', v) : sessionStorage.removeItem('bf.token'); } catch {} },
+  get refresh() { try { return sessionStorage.getItem('bf.refresh'); } catch { return this._r || null; } },
+  set refresh(v) { this._r = v; try { v ? sessionStorage.setItem('bf.refresh', v) : sessionStorage.removeItem('bf.refresh'); } catch {} },
   user: null,
 };
+function adopt(r) { store.token = r.token; store.refresh = r.refreshToken; store.user = r.user; }
+let refreshing = null;
+async function freshToken() {
+  const t = store.token;
+  if (!t || !store.refresh) return t;
+  try {
+    const exp = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp;
+    if (exp - Date.now() / 1000 > 60) return t;
+  } catch {}
+  refreshing ??= (async () => {
+    const r = await fetch(url('auth', '/api/v1/auth/refresh'), {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({refreshToken: store.refresh})});
+    if (r.ok) adopt(await r.json());
+    else if (r.status === 401) { store.token = null; store.refresh = null; }
+  })().finally(() => { refreshing = null; });
+  await refreshing;
+  return store.token;
+}
+async function signOut() {
+  const refreshToken = store.refresh;
+  store.token = null; store.refresh = null;
+  if (refreshToken) {
+    try {
+      await fetch(url('auth', '/api/v1/auth/logout'), {method: 'POST',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({refreshToken})});
+    } catch {}
+  }
+  location.reload();
+}
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
 const kes = c => 'KES ' + (Number(c || 0) / 100).toLocaleString('en-KE', {minimumFractionDigits: 2});
 const cents = s => Math.round(parseFloat(s || 0) * 100);
@@ -41,6 +72,7 @@ async function api(svc, method, path, body, headers = {}) {
   const full = url(svc, path);
   let r;
   try {
+    await freshToken();
     r = await fetch(full, {method, body: body === undefined ? undefined : JSON.stringify(body), headers: {
       ...(body === undefined ? {} : {'Content-Type': 'application/json'}),
       ...(store.token ? {Authorization: 'Bearer ' + store.token} : {}), ...headers}});
@@ -98,15 +130,15 @@ function renderNav() {
   const item = (t, i) => h('button', {class: i === current ? 'on' : '', onclick: () => show(i)}, t.title);
   nav.replaceChildren(...tabs.flatMap((t, i) => t.admin && !tabs[i - 1]?.admin ? [h('h4', {}, 'Admin'), item(t, i)] : [item(t, i)]));
   const who = document.getElementById('who');
-  who.replaceChildren(h('span', {}, `${store.user.name} (${store.user.role})  `), btn('Sign out', () => { store.token = null; location.reload(); }, 'alt'));
+  who.replaceChildren(h('span', {}, `${store.user.name} (${store.user.role})  `), btn('Sign out', signOut, 'alt'));
 }
 function loginScreen(start) {
   document.getElementById('nav').replaceChildren();
   document.getElementById('main').replaceChildren(
     h('h2', {}, 'Sign in'), h('p', {class: 'sub'}, 'Uses the auth service on port 9101. New here? Register in the auth console or the app.'),
     form('Account', [{name: 'email', label: 'Email', type: 'email'}, {name: 'password', label: 'Password', type: 'password'}], 'Sign in', async v => {
-      const r = await api('auth', 'POST', '/api/v1/auth/login', v);
-      store.token = r.token; store.user = r.user; start();
+      adopt(await api('auth', 'POST', '/api/v1/auth/login', v));
+      start();
     }),
     ...(window.signedOutExtras ? window.signedOutExtras(start) : []));
 }

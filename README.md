@@ -239,7 +239,7 @@ brightforth-wallet-service
 |---|---|
 | Service exits on startup | `.env` exists and `JWT_PUBLIC_KEY` and `INTERNAL_API_KEY` are filled in. Read the last lines of the log |
 | Cannot connect to MongoDB | `systemctl status mongod` shows it running, and `mongosh --eval "rs.status().ok"` prints `1` |
-| 401 on every request | The token expired (2 hours), or `JWT_PUBLIC_KEY` differs from the auth service |
+| 401 on every request | The token expired (15 minutes, clients refresh it), or `JWT_PUBLIC_KEY` differs from the auth service |
 | CORS error in the browser | Your frontend origin is listed in `ALLOWED_ORIGINS` |
 | Port already in use | Find the process with `lsof -i :9105`, or set `SERVER_PORT` |
 
