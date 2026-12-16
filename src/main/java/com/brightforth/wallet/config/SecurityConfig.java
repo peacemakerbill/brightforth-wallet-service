@@ -88,6 +88,13 @@ public class SecurityConfig {
             } else if (header != null && header.startsWith("Bearer ")) {
                 try {
                     Claims c = Jwts.parser().verifyWith(key).build().parseSignedClaims(header.substring(7)).getPayload();
+                    if (Boolean.TRUE.equals(c.get("unactivated", Boolean.class)) && "POST".equals(req.getMethod())
+                            && req.getRequestURI().matches("/api/v1/wallet/withdrawals")) {
+                        res.setStatus(403);
+                        res.setContentType("application/json");
+                        res.getWriter().write("{\"message\":\"Activate your account first. Open the link we emailed you, or ask for a new one from your Profile\"}");
+                        return;
+                    }
                     String role = c.get("role", String.class);
                     if (role != null && java.util.List.of("USER", "SPONSOR", "MODERATOR", "COMPLIANCE", "FINANCE", "ADMIN").contains(role)) set(c.getSubject(), role);
                 } catch (RuntimeException ignored) {

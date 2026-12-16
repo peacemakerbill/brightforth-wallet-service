@@ -221,6 +221,10 @@ function loginScreen(start) {
   document.getElementById('main').replaceChildren(
     h('h2', {}, 'Sign in'), h('p', {class: 'sub'}, 'Uses the auth service on port 9101. New here? Register in the auth console or the app.'),
     box,
+    h('div', {class: 'row'}, btn('Resend activation link', async () => {
+      const email = prompt('Your email or username:');
+      if (email) toast((await api('auth', 'POST', '/api/v1/auth/activation/resend', {email})).message);
+    }, 'alt')),
     h('div', {class: 'row'}, btn('Sign in with a passkey', () => passkeySignIn(start), 'alt')),
     ...(window.signedOutExtras ? window.signedOutExtras(start) : []));
 }
