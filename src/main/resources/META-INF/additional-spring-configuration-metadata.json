@@ -1,0 +1,94 @@
+{
+  "groups": [
+    {
+      "name": "wallet"
+    },
+    {
+      "name": "mpesa"
+    },
+    {
+      "name": "jwt"
+    },
+    {
+      "name": "internal"
+    },
+    {
+      "name": "app"
+    },
+    {
+      "name": "console"
+    }
+  ],
+  "properties": [
+    {
+      "name": "wallet.dev-topup",
+      "type": "java.lang.Boolean",
+      "description": "Enables the fake money top-up endpoint for local development. Never enable in production. Env: WALLET_DEV_TOPUP.",
+      "defaultValue": false
+    },
+    {
+      "name": "mpesa.base-url",
+      "type": "java.lang.String",
+      "description": "Base URL of the Safaricom Daraja API, sandbox or production. Env: MPESA_BASE_URL.",
+      "defaultValue": "https://sandbox.safaricom.co.ke"
+    },
+    {
+      "name": "mpesa.consumer-key",
+      "type": "java.lang.String",
+      "description": "Daraja app consumer key. Env: MPESA_CONSUMER_KEY.",
+      "defaultValue": ""
+    },
+    {
+      "name": "mpesa.consumer-secret",
+      "type": "java.lang.String",
+      "description": "Daraja app consumer secret. Env: MPESA_CONSUMER_SECRET.",
+      "defaultValue": ""
+    },
+    {
+      "name": "mpesa.shortcode",
+      "type": "java.lang.String",
+      "description": "M-PESA business shortcode that receives STK push payments. Env: MPESA_SHORTCODE.",
+      "defaultValue": "174379"
+    },
+    {
+      "name": "mpesa.passkey",
+      "type": "java.lang.String",
+      "description": "Lipa na M-PESA Online passkey for the shortcode. Env: MPESA_PASSKEY.",
+      "defaultValue": ""
+    },
+    {
+      "name": "mpesa.callback-url",
+      "type": "java.lang.String",
+      "description": "Public base URL that Daraja calls with payment results. Env: MPESA_CALLBACK_URL.",
+      "defaultValue": ""
+    },
+    {
+      "name": "mpesa.callback-secret",
+      "type": "java.lang.String",
+      "description": "Secret path segment that protects the Daraja callback endpoint. Env: MPESA_CALLBACK_SECRET.",
+      "defaultValue": ""
+    },
+    {
+      "name": "jwt.public-key",
+      "type": "java.lang.String",
+      "description": "RSA public key that verifies access tokens. Base64 of the X.509 DER bytes. Same value in all six services. Env: JWT_PUBLIC_KEY."
+    },
+    {
+      "name": "internal.api-key",
+      "type": "java.lang.String",
+      "description": "Shared key for service to service calls to /internal/**. At least 32 characters. Env: INTERNAL_API_KEY."
+    },
+    {
+      "name": "app.allowed-origins",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Browser origin patterns allowed by CORS, comma separated. Env: ALLOWED_ORIGINS.",
+      "defaultValue": "http://localhost:*,http://127.0.0.1:*"
+    },
+    {
+      "name": "console.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Whether the browser console is served at /console. Turn off in production. Env: CONSOLE_ENABLED.",
+      "defaultValue": true
+    }
+  ]
+}
