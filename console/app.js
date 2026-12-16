@@ -27,7 +27,7 @@ boot('wallet', [
       await api('wallet', 'POST', '/api/v1/wallet/withdrawals', body, {'Idempotency-Key': keys.get(slot)});
       keys.delete(slot); toast('Withdrawal requested'); show(0);
     })},
-  {title: 'Withdrawals', admin: true, sub: 'Pay on M-Pesa first, then record the receipt here.', render: async () => {
+  {title: 'Withdrawals', admin: true, roles: ['FINANCE'], sub: 'Pay on M-Pesa first, then record the receipt here.', render: async () => {
     const rows = await api('wallet', 'GET', '/api/v1/admin/withdrawals');
     if (!rows.length) return empty('Nothing waiting.');
     return rows.map(w => { const base = `/api/v1/admin/withdrawals/${encodeURIComponent(w.id)}`;
@@ -35,7 +35,7 @@ boot('wallet', [
         form('Record payment', [{name: 'receipt', label: 'M-Pesa receipt number'}], 'Mark as paid', async v => { await api('wallet', 'POST', base + '/paid', v); refresh(); }),
         btn('Return to wallet', async () => { await api('wallet', 'POST', base + '/failed', {}); refresh(); }, 'red')); });
   }},
-  {title: 'Creditor payouts', admin: true, sub: 'Record money paid to the creditor of a debt campaign.', render: () =>
+  {title: 'Creditor payouts', admin: true, roles: ['FINANCE'], sub: 'Record money paid to the creditor of a debt campaign.', render: () =>
     form('Record a creditor payout', [{name: 'campaignId', label: 'Campaign ID'}, {name: 'reference', label: 'Payment reference'}, {name: 'amount', label: 'Amount in KES', type: 'number'}], 'Record', async v => {
       const r = await api('wallet', 'POST', `/api/v1/admin/creditor-payouts/${encodeURIComponent(v.campaignId)}`, {reference: v.reference, amount: cents(v.amount)}); toast('Still owed from escrow: ' + kes(r.remaining));
     })},

@@ -123,7 +123,7 @@ async function show(i) {
   catch (e) { body.replaceChildren(empty(e.message)); }
 }
 const refresh = () => show(current);
-const visibleTabs = () => TABS.filter(t => !t.admin || store.user?.role === 'ADMIN');
+const visibleTabs = () => TABS.filter(t => !t.admin || store.user?.role === 'ADMIN' || (t.roles || []).includes(store.user?.role));
 function renderNav() {
   const nav = document.getElementById('nav');
   const tabs = visibleTabs();
