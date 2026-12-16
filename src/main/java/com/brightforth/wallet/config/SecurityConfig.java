@@ -43,6 +43,7 @@ public class SecurityConfig {
                               @Value("${app.allowed-origins}") List<String> origins) throws Exception {
         if (internalKey.length() < 32) throw new IllegalStateException("INTERNAL_API_KEY must be at least 32 characters");
         PublicKey key = JwtKeys.publicKey(publicKey);
+        Revoked.start(internalKey);
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOriginPatterns(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
@@ -96,7 +97,8 @@ public class SecurityConfig {
                         return;
                     }
                     String role = c.get("role", String.class);
-                    if (role != null && java.util.List.of("USER", "SPONSOR", "MODERATOR", "COMPLIANCE", "FINANCE", "ADMIN").contains(role)) set(c.getSubject(), role);
+                    if (role != null && java.util.List.of("USER", "SPONSOR", "MODERATOR", "COMPLIANCE", "FINANCE", "ADMIN").contains(role)
+                            && !Revoked.is(c.get("sid", String.class))) set(c.getSubject(), role);
                 } catch (RuntimeException ignored) {
                     SecurityContextHolder.clearContext();
                 }
