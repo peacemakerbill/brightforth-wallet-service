@@ -5,9 +5,9 @@
 
 <div align="center">
 
-![Java 21](https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white) ![Spring Boot 4.2](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F?style=for-the-badge&logo=springboot&logoColor=white) ![MongoDB 7](https://img.shields.io/badge/MongoDB-7-47A248?style=for-the-badge&logo=mongodb&logoColor=white) ![Docker ready](https://img.shields.io/badge/Docker-ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![Java 21](https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white) ![Spring Boot 4.2](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F?style=for-the-badge&logo=springboot&logoColor=white) ![MongoDB 8](https://img.shields.io/badge/MongoDB-8-47A248?style=for-the-badge&logo=mongodb&logoColor=white) ![Docker ready](https://img.shields.io/badge/Docker-ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
-![Port 9105](https://img.shields.io/badge/Port-9105-C9A84C?style=flat-square) ![Console built in](https://img.shields.io/badge/Console-built_in-1A3C34?style=flat-square) ![Postman collection](https://img.shields.io/badge/Postman-collection-FF6C37?style=flat-square&logo=postman&logoColor=white) ![Auth JWT](https://img.shields.io/badge/Auth-JWT-2E6B5B?style=flat-square&logo=jsonwebtokens&logoColor=white)
+![Port 9105](https://img.shields.io/badge/Port-9105-FF5A36?style=flat-square) ![Console built in](https://img.shields.io/badge/Console-built_in-101014?style=flat-square) ![Postman collection](https://img.shields.io/badge/Postman-collection-FF6C37?style=flat-square&logo=postman&logoColor=white) ![Auth JWT](https://img.shields.io/badge/Auth-JWT-2A2A33?style=flat-square&logo=jsonwebtokens&logoColor=white)
 
 [Quick start](#quick-start)  ·  [Console](#console)  ·  [API reference](#api-reference)  ·  [Configuration](#configuration)  ·  [Deployment](#deployment)
 
@@ -76,15 +76,15 @@ This service is the highlighted node.
 
 ## <img src="docs/assets/icons/rocket.svg" width="30" height="30" align="top" alt=""/> Quick start
 
-**You need:** Java 21, Docker, and the [brightforth](https://github.com/peacemakerbill/brightforth) repository cloned next to this one (it provides MongoDB and LiveKit).
+**You need:** Java 21, MongoDB on your machine running as a replica set on port 27017, and the [brightforth](https://github.com/peacemakerbill/brightforth) repository cloned next to this one. LiveKit for calls runs in Docker from that repository.
 
 ```bash
 # 1. Clone
 git clone git@github.com:peacemakerbill/brightforth-wallet-service.git
 cd brightforth-wallet-service
 
-# 2. Start MongoDB
-(cd ../brightforth && docker compose up -d mongo)
+# 2. Make sure MongoDB is running
+sudo systemctl start mongod
 
 # 3. Create your .env and fill it in
 cp .env.example .env
@@ -238,7 +238,7 @@ brightforth-wallet-service
 | Symptom | What to check |
 |---|---|
 | Service exits on startup | `.env` exists and `JWT_SECRET` and `INTERNAL_API_KEY` are filled in. Read the last lines of the log |
-| Cannot connect to MongoDB | `docker compose ps` in the `brightforth` repo shows `mongo` as healthy, on port 27027 |
+| Cannot connect to MongoDB | `systemctl status mongod` shows it running, and `mongosh --eval "rs.status().ok"` prints `1` |
 | 401 on every request | The token expired (2 hours), or `JWT_SECRET` differs from the auth service |
 | CORS error in the browser | Your frontend origin is listed in `ALLOWED_ORIGINS` |
 | Port already in use | Find the process with `lsof -i :9105`, or set `SERVER_PORT` |
