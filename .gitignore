@@ -10,3 +10,7 @@ target/
 .project
 .settings/
 deploy/env/production.env
+
+.factorypath
+
+bin/
