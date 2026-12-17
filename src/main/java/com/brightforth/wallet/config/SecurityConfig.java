@@ -41,10 +41,11 @@ public class SecurityConfig {
     SecurityFilterChain chain(HttpSecurity http,
                               @Value("${jwt.public-key}") String publicKey,
                               @Value("${internal.api-key}") String internalKey,
+                              @Value("${AUTH_SERVICE_URL:http://localhost:9101}") String authUrl,
                               @Value("${app.allowed-origins}") List<String> origins) throws Exception {
         if (internalKey.length() < 32) throw new IllegalStateException("INTERNAL_API_KEY must be at least 32 characters");
         PublicKey key = JwtKeys.publicKey(publicKey);
-        Revoked.start(internalKey);
+        Revoked.start(authUrl, internalKey);
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOriginPatterns(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));

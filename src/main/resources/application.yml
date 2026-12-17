@@ -7,7 +7,7 @@ spring:
   config:
     import: "optional:file:.env[.properties]"
   mongodb:
-    uri: ${MONGODB_URI:mongodb://localhost:27027/brightforth_wallet?replicaSet=rs0&directConnection=true}
+    uri: ${MONGODB_URI:mongodb://localhost:27017/brightforth_wallet?replicaSet=rs0&directConnection=true}
   data:
     mongodb:
       auto-index-creation: true

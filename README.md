@@ -65,7 +65,7 @@ Copy `JWT_PUBLIC_KEY` and `INTERNAL_API_KEY` from the auth service's `.env`. The
 
 ### 4. Point it at your database
 
-In `.env`, set `JWT_PUBLIC_KEY` and `INTERNAL_API_KEY` as above, and check the port in `MONGODB_URI`. The example file uses `27027`; for the MongoDB from step 2 it is:
+In `.env`, set `JWT_PUBLIC_KEY` and `INTERNAL_API_KEY` as above. `MONGODB_URI` already points at the MongoDB from step 2:
 
 ```
 MONGODB_URI=mongodb://localhost:27017/brightforth_wallet?replicaSet=rs0&directConnection=true
@@ -100,12 +100,13 @@ Settings are read from environment variables, or from `.env` in the project root
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `MONGODB_URI` | yes | `mongodb://localhost:27027/brightforth_wallet?replicaSet=rs0&directConnection=true` | MongoDB connection string. Must be a replica set |
+| `MONGODB_URI` | yes | `mongodb://localhost:27017/brightforth_wallet?replicaSet=rs0&directConnection=true` | MongoDB connection string. Must be a replica set |
 | `JWT_PUBLIC_KEY` | yes |  | RSA public key that verifies tokens. Base64 DER. Same value in all six services |
 | `INTERNAL_API_KEY` | yes |  | Key for service-to-service calls. At least 32 characters. Same value in all six services |
 | `SERVER_PORT` | no | `9105` | HTTP port |
 | `ALLOWED_ORIGINS` | production | `http://localhost:*,http://127.0.0.1:*` | Origins allowed by CORS, comma separated |
 | `CONSOLE_ENABLED` | no | `true` | Serves the test console at `/console`. **Set to `false` in production** |
+| `AUTH_SERVICE_URL` | production | `http://localhost:9101` | Base URL of the auth service, polled for logged-out sessions |
 | `WALLET_DEV_TOPUP` | no | `false` | Enables fake top-ups for local testing. **Never `true` in production** |
 | `MPESA_BASE_URL` | no | `https://sandbox.safaricom.co.ke` | `https://api.safaricom.co.ke` in production |
 | `MPESA_CONSUMER_KEY` | for M-Pesa |  | From the Daraja Developer Portal |

@@ -1,9 +1,7 @@
 package com.brightforth.wallet.security;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import com.brightforth.wallet.clients.HttpClients;
+import com.brightforth.wallet.clients.RevocationClient;
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.Executors;
@@ -20,24 +18,19 @@ public final class Revoked {
         return sessionId != null && ids.contains(sessionId);
     }
 
-    public static synchronized void start(String internalKey) {
+    public static synchronized void start(String authUrl, String internalKey) {
         if (started) return;
         started = true;
-        String base = System.getenv().getOrDefault("AUTH_SERVICE_URL", "http://localhost:9101").replaceAll("/+$", "");
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
-        HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/internal/revocations"))
-                .timeout(Duration.ofSeconds(5)).header("X-Internal-Api-Key", internalKey).GET().build();
+        RevocationClient auth = HttpClients.internal(RevocationClient.class, authUrl, internalKey, Duration.ofSeconds(5));
         Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "revoked-sessions");
             t.setDaemon(true);
             return t;
         }).scheduleWithFixedDelay(() -> {
             try {
-                HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString());
-                if (res.statusCode() == 200) ids = Set.copyOf(res.body().lines().filter(l -> !l.isBlank()).toList());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            } catch (Exception e) {
+                String body = auth.revocations();
+                ids = body == null ? Set.of() : Set.copyOf(body.lines().filter(l -> !l.isBlank()).toList());
+            } catch (RuntimeException e) {
                 // Auth is restarting or unreachable. Try again on the next run.
             }
         }, 2, 5, TimeUnit.SECONDS);
