@@ -27,6 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class Ledger {
     private static final String ACCOUNTS = "accounts";
     private static final String JOURNAL = "journal";
+    private static final String CANCELLED = "CANCELLED";
 
     public record Line(String account, long delta) {}
 
@@ -51,6 +52,9 @@ public class Ledger {
         for (int attempt = 1; ; attempt++) {
             Document done = mongo.findById(key, Document.class, JOURNAL);
             if (done != null) {
+                if (CANCELLED.equals(done.getString("type"))) {
+                    throw new ResponseStatusException(HttpStatus.GONE, "This transaction was cancelled");
+                }
                 if (!fingerprint.equals(done.getString("fingerprint"))) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "This key was already used for a different transaction");
                 }
@@ -61,6 +65,32 @@ public class Ledger {
                 return;
             } catch (DataAccessException | TransactionException e) {
                 // Another request won a race, or the commit result is unknown. Loop: the journal lookup decides.
+                if (attempt >= 6) throw e;
+                try {
+                    Thread.sleep(40L * attempt);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /**
+     * Decides, once and for all, whether the posting with this key happened. Returns true if it did. If it did not, the
+     * key is taken by an empty CANCELLED entry, so a request with this key that is still on its way can never move money.
+     * The journal's unique id makes the two outcomes exclusive.
+     */
+    public boolean settle(String key) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                Document done = mongo.findById(key, Document.class, JOURNAL);
+                if (done != null) return !CANCELLED.equals(done.getString("type"));
+                mongo.insert(new Document("_id", key).append("type", CANCELLED).append("fingerprint", CANCELLED)
+                        .append("lines", List.of()).append("at", Instant.now()), JOURNAL);
+                return false;
+            } catch (DataAccessException e) {
+                // A posting with this key committed first, or is committing now. Loop: the journal lookup decides.
                 if (attempt >= 6) throw e;
                 try {
                     Thread.sleep(40L * attempt);

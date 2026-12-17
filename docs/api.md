@@ -32,6 +32,7 @@ Generated from the controllers. Request and response bodies are in the Postman c
 | `GET` | `/api/v1/wallet/history` |
 | `POST` | `/api/v1/wallet/dev/topup` |
 | `POST` | `/internal/ledger/contribute` |
+| `POST` | `/internal/ledger/settle` |
 | `POST` | `/internal/ledger/release` |
 | `POST` | `/internal/ledger/refund` |
 | `POST` | `/api/v1/admin/creditor-payouts/{campaignId}` |

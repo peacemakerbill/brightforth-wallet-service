@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class WalletController {
     public record Transfer(@NotBlank String key, @NotBlank String campaignId, String userId,
                            String destination, @Min(1) long amount) {}
+    public record Settle(@NotBlank String key) {}
     public record TopUp(@Min(1) long amount, @NotBlank String key) {}
     public record Reference(@NotBlank String reference, @Min(1) long amount) {}
 
@@ -47,6 +48,15 @@ public class WalletController {
     @PostMapping("/internal/ledger/contribute")
     public void contribute(@Valid @RequestBody Transfer t) {
         ledger.move(t.key(), "CONTRIBUTION", "user:" + t.userId(), "escrow:" + t.campaignId(), t.amount());
+    }
+
+    /** Says whether a contribution was taken from the sponsor. If it was not, it is cancelled so it never will be. */
+    @PostMapping("/internal/ledger/settle")
+    public Map<String, Object> settle(@Valid @RequestBody Settle s) {
+        if (!s.key().startsWith("contribution:")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a contribution can be settled");
+        }
+        return Map.of("applied", ledger.settle(s.key()));
     }
 
     @PostMapping("/internal/ledger/release")
