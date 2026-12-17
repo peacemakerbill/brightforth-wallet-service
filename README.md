@@ -160,6 +160,16 @@ src/main/java/com/brightforth/wallet/
 
 This is the same command CI runs on every push and pull request. It runs the unit tests and checks that the service compiles and packages.
 
+The integration tests start the real service against MongoDB, with a stand-in for the auth service, and are skipped unless you give them a throwaway database. The database must be a replica set, because the ledger writes in transactions:
+
+```bash
+BRIGHTFORTH_TEST_MONGODB_URI="mongodb://localhost:27017/brightforth_test?replicaSet=rs0&directConnection=true" ./mvnw verify
+```
+
+The tests use a database of their own, named after the one you give with `_wallet` added. CI starts a MongoDB replica set and sets the variable, so these tests run on every push.
+
+They cover the funding ledger end to end: contributions that apply once, keys that cannot be reused, escrow, releases, refunds and creditor payouts.
+
 ## Deployment
 
 The `Dockerfile` builds a runnable image. Examples for Fly.io, Render, Railway and Coolify are in [`deploy/`](deploy/). Set `CONSOLE_ENABLED=false`, give the service a real `PUBLIC_URL`, use the production provider environments, and keep `/internal` behind your network.
