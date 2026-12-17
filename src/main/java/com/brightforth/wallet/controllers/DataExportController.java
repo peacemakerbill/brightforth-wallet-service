@@ -1,4 +1,4 @@
-package com.brightforth.wallet.config;
+package com.brightforth.wallet.controllers;
 
 import java.security.Principal;
 import java.util.ArrayList;

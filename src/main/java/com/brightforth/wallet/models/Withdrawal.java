@@ -1,4 +1,4 @@
-package com.brightforth.wallet.withdrawal;
+package com.brightforth.wallet.models;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;

@@ -1,5 +1,6 @@
 package com.brightforth.wallet.config;
 
+import com.brightforth.wallet.security.Revoked;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import jakarta.servlet.FilterChain;
@@ -32,12 +33,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class SecurityConfig {
 
     @Bean
-    UserDetailsService noGeneratedUser() {
+    public UserDetailsService noGeneratedUser() {
         return name -> { throw new UsernameNotFoundException("Token authentication only"); };
     }
 
     @Bean
-    SecurityFilterChain chain(HttpSecurity http,
+    public SecurityFilterChain chain(HttpSecurity http,
                               @Value("${jwt.public-key}") String publicKey,
                               @Value("${internal.api-key}") String internalKey,
                               @Value("${app.allowed-origins}") List<String> origins) throws Exception {
@@ -68,11 +69,11 @@ public class SecurityConfig {
         return http.build();
     }
 
-    static final class AuthFilter extends OncePerRequestFilter {
+    public static final class AuthFilter extends OncePerRequestFilter {
         private final PublicKey key;
         private final byte[] internalKey;
 
-        AuthFilter(PublicKey key, String internalKey) {
+        public AuthFilter(PublicKey key, String internalKey) {
             this.key = key;
             this.internalKey = internalKey.getBytes(StandardCharsets.UTF_8);
         }

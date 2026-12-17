@@ -1,4 +1,4 @@
-package com.brightforth.wallet.mpesa;
+package com.brightforth.wallet.clients;
 
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;

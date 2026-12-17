@@ -1,4 +1,4 @@
-package com.brightforth.wallet.config;
+package com.brightforth.wallet.controllers;
 
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

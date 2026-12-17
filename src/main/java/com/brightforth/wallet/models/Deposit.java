@@ -1,4 +1,4 @@
-package com.brightforth.wallet.deposit;
+package com.brightforth.wallet.models;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;

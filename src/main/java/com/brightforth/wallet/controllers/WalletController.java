@@ -1,6 +1,6 @@
-package com.brightforth.wallet.api;
+package com.brightforth.wallet.controllers;
 
-import com.brightforth.wallet.ledger.Ledger;
+import com.brightforth.wallet.services.Ledger;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;

@@ -1,4 +1,4 @@
-package com.brightforth.wallet.config;
+package com.brightforth.wallet.security;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -10,17 +10,17 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /** Ended sessions, fetched from the auth service every few seconds. If auth cannot be reached, the last list is kept. */
-final class Revoked {
+public final class Revoked {
     private static volatile Set<String> ids = Set.of();
     private static boolean started;
 
     private Revoked() {}
 
-    static boolean is(String sessionId) {
+    public static boolean is(String sessionId) {
         return sessionId != null && ids.contains(sessionId);
     }
 
-    static synchronized void start(String internalKey) {
+    public static synchronized void start(String internalKey) {
         if (started) return;
         started = true;
         String base = System.getenv().getOrDefault("AUTH_SERVICE_URL", "http://localhost:9101").replaceAll("/+$", "");

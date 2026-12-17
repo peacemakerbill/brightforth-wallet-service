@@ -1,7 +1,8 @@
-package com.brightforth.wallet.deposit;
+package com.brightforth.wallet.controllers;
 
-import com.brightforth.wallet.ledger.Ledger;
-import com.brightforth.wallet.mpesa.Daraja;
+import com.brightforth.wallet.models.Deposit;
+import com.brightforth.wallet.services.Ledger;
+import com.brightforth.wallet.clients.Daraja;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

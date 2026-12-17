@@ -1,4 +1,4 @@
-package com.brightforth.wallet.ledger;
+package com.brightforth.wallet.services;
 
 import com.mongodb.client.result.UpdateResult;
 import java.time.Instant;

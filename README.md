@@ -15,6 +15,19 @@
 
 <img src="docs/assets/divider.svg" width="100%" alt=""/>
 
+## Project structure
+
+The code follows MVC, under `src/main/java/com/brightforth/wallet/`:
+
+| Package | What goes in it |
+|---|---|
+| `controllers` | HTTP endpoints. They read the request, call a service or model and return the response |
+| `services` | Business logic |
+| `models` | Data stored in MongoDB |
+| `clients` | Calls to other services and providers |
+| `config` | Spring configuration |
+| `security` | Authentication, tokens and access checks |
+
 ## <img src="docs/assets/icons/target.svg" width="30" height="30" align="top" alt=""/> At a glance
 
 The only service allowed to change a balance. Every movement is a balanced journal entry with a unique key, written inside a MongoDB transaction.
