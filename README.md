@@ -26,7 +26,8 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 - Balances in KES, stored as integer cents
 - STK push deposits. A callback is treated as a hint and the result is confirmed with Safaricom before anything is credited
 - Paybill deposits. The account number is the owner's phone number. Every payment is written down before anything else happens, held in a suspense account, and then moved to the wallet. A payment that matches no wallet stays in suspense for staff to assign or return
-- Name check for paybill payments through the [Hakikisha service](https://github.com/peacemakerbill/brightforth-hakikisha-service), which shows Safaricom the owner's name before the customer pays
+- Name check for paybill payments through the [C2B Hakikisha service](https://github.com/peacemakerbill/brightforth-c2b-hakikisha-service), which shows Safaricom the owner's name before the customer pays
+- B2C Hakikisha is part of this service: with `MPESA_NAME_CHECK` on, a withdrawal first asks Safaricom whose name the phone number is registered to, and refuses it when that name does not fit the wallet owner. There is no B2B Hakikisha because the wallet pays out to phone numbers only
 - Withdrawals hold the money the moment they are requested. They need a fresh password confirmation and are paid out by Safaricom (B2C) or by a finance user
 - A payout whose result is unknown is never failed automatically. It waits as `UNCONFIRMED` until a person has looked at M-Pesa
 - Finance tools: register the paybill addresses, ask for the account balance or the state of a payment, reverse a payment, and recover payments from a pull report
@@ -253,7 +254,7 @@ Starting configurations are included. They have not all been exercised against t
 | [brightforth-messenger-service](https://github.com/peacemakerbill/brightforth-messenger-service) | Chats, groups, statuses, files, voice and video calls |
 | [brightforth-funding-service](https://github.com/peacemakerbill/brightforth-funding-service) | Campaigns, contributions, milestone releases, refunds |
 | **brightforth-wallet-service** (this repository) | Double-entry ledger, M-Pesa deposits and payouts, paybill, withdrawals |
-| [brightforth-hakikisha-service](https://github.com/peacemakerbill/brightforth-hakikisha-service) | Name lookup that Safaricom calls before a customer pays the paybill |
+| [brightforth-c2b-hakikisha-service](https://github.com/peacemakerbill/brightforth-c2b-hakikisha-service) | Name lookup that Safaricom calls before a customer pays the paybill |
 | [brightforth-ai-service](https://github.com/peacemakerbill/brightforth-ai-service) | Campaign coach, translation, scam screening |
 | [brightforth-flutter-frontend](https://github.com/peacemakerbill/brightforth-flutter-frontend) | The app, for web, Android, iOS and desktop |
 
