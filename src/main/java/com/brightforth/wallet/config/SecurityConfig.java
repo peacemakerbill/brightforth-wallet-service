@@ -33,12 +33,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class SecurityConfig {
 
     @Bean
-    public UserDetailsService noGeneratedUser() {
+    UserDetailsService noGeneratedUser() {
         return name -> { throw new UsernameNotFoundException("Token authentication only"); };
     }
 
     @Bean
-    public SecurityFilterChain chain(HttpSecurity http,
+    SecurityFilterChain chain(HttpSecurity http,
                               @Value("${jwt.public-key}") String publicKey,
                               @Value("${internal.api-key}") String internalKey,
                               @Value("${app.allowed-origins}") List<String> origins) throws Exception {
