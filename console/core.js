@@ -39,7 +39,7 @@ async function signOut() {
   location.reload();
 }
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-const kes = c => 'KES ' + (Number(c || 0) / 100).toLocaleString('en-KE', {minimumFractionDigits: 2});
+const usd = v => 'USD ' + Number(v || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const cents = s => Math.round(parseFloat(s || 0) * 100);
 const list = s => (s || '').split(',').map(x => x.trim()).filter(Boolean);
 

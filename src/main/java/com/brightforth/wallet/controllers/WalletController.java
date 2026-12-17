@@ -1,136 +1,556 @@
 package com.brightforth.wallet.controllers;
 
-import com.brightforth.wallet.config.Mpesa;
-import com.brightforth.wallet.models.WalletProfile;
-import com.brightforth.wallet.services.Ledger;
-import com.brightforth.wallet.services.Profiles;
+import com.brightforth.wallet.models.dto.*;
+import com.brightforth.wallet.models.Wallet;
+import com.brightforth.wallet.models.enums.TransferStatus;
+import com.brightforth.wallet.repositories.WalletRepository;
+import com.brightforth.wallet.services.DepositService;
+import com.brightforth.wallet.services.FlutterwaveDepositService;
+import com.brightforth.wallet.services.FlutterwaveService;
+import com.brightforth.wallet.services.PaypalDepositService;
+import com.brightforth.wallet.services.StripeDepositService;
+import com.brightforth.wallet.services.TransferService;
+import com.brightforth.wallet.services.WalletService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import java.security.Principal;
-import java.util.LinkedHashMap;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.format.annotation.DateTimeFormat;
+
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.query.Criteria;
-import org.springframework.data.mongodb.core.query.Query;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
+@Slf4j
 @RestController
+@RequestMapping("/api/v1/wallet")
+@RequiredArgsConstructor
 public class WalletController {
-    public record Transfer(@NotBlank String key, @NotBlank String campaignId, String userId,
-                           String destination, @Min(1) long amount) {}
-    public record Settle(@NotBlank String key) {}
-    public record TopUp(@Min(1) long amount, @NotBlank String key) {}
-    public record Reference(@NotBlank String reference, @Min(1) long amount) {}
 
-    private final Ledger ledger;
-    private final Profiles profiles;
-    private final MongoTemplate mongo;
-    private final Mpesa cfg;
-    private final boolean devTopUp;
-
-    public WalletController(Ledger ledger, Profiles profiles, MongoTemplate mongo, Mpesa cfg,
-                            @Value("${wallet.dev-topup}") boolean devTopUp) {
-        this.ledger = ledger; this.profiles = profiles; this.mongo = mongo; this.cfg = cfg; this.devTopUp = devTopUp;
-    }
+    private final WalletService walletService;
+    private final TransferService transferService;
+    private final DepositService depositService;
+    private final StripeDepositService stripeDepositService;
+    private final PaypalDepositService paypalDepositService;
+    private final FlutterwaveDepositService flutterwaveDepositService;
+    private final FlutterwaveService flutterwaveService;
+    private final WalletRepository walletRepository;
 
     /**
-     * The balance, and how to pay in by hand: the paybill number, with the account number being the owner's phone number.
-     * Opening the wallet is what makes it receive paybill payments.
+     * Resolves the caller's real userId from the request attribute stashed
+     * by JwtAuthenticationFilter (populated from the JWT "userId" claim).
+     *
+     * IMPORTANT: this is intentionally NOT auth.getName() - that returns
+     * UserDetails.username, which UserDetailsServiceImpl sets to the JWT
+     * "sub" (email) claim. Wallet.userId is a separate real identifier
+     * (distinct from Wallet.accountNumber, which IS the email and comes
+     * from auth-service's user profile). Every method below that looks up
+     * a wallet by userId must use this helper; methods that look up a
+     * wallet by accountNumber/email must keep using auth.getName().
      */
-    @GetMapping("/api/v1/wallet")
-    public Map<String, Object> mine(Principal me) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("currency", "KES");
-        out.put("balance", ledger.balance("user:" + me.getName()));
-        WalletProfile p = profiles.ensure(me.getName());
-        if (p != null) {
-            out.put("frozen", p.frozen || p.blocked);
-            if (p.phone != null) {
-                out.put("paybill", cfg.paybill);
-                out.put("accountNumber", p.phone);
-                out.put("accountName", p.name);
+    private String resolveUserId(HttpServletRequest request) {
+        String userId = (String) request.getAttribute("userId");
+        if (userId == null || userId.isBlank()) {
+            throw new IllegalStateException(
+                    "Authenticated request is missing a userId claim - token may be malformed or missing 'userId'.");
+        }
+        return userId;
+    }
+
+    // Endpoints keyed by accountNumber (email)
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<WalletResponse>> getMyWallet(Authentication auth, HttpServletRequest request) {
+        String email = auth.getName();
+        // The first visit opens the wallet, so nobody has to ask for one. Staff accounts hold no wallet.
+        boolean staff = auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_FINANCE".equals(a.getAuthority()));
+        if (!staff && walletRepository.findByAccountNumber(email).isEmpty()) {
+            try {
+                walletService.createWallet(resolveUserId(request), email);
+            } catch (com.brightforth.wallet.exceptions.WalletAlreadyExistsException opened) {
+                log.debug("Wallet for {} was opened by another request", email);
             }
         }
-        return out;
+        return ResponseEntity.ok(ApiResponse.success("Wallet retrieved", walletService.getWallet(email)));
     }
 
-    @GetMapping("/api/v1/wallet/history")
-    public List<Map<String, Object>> history(Principal me) {
-        return ledger.history("user:" + me.getName());
+    @GetMapping("/balance")
+    public ResponseEntity<ApiResponse<WalletBalanceResponse>> getBalance(Authentication auth) {
+        String email = auth.getName();
+        return ResponseEntity.ok(ApiResponse.success("Balance retrieved", walletService.getBalance(email)));
     }
 
-    /** Fake money for local development. Off unless WALLET_DEV_TOPUP=true. */
-    @PostMapping("/api/v1/wallet/dev/topup")
-    public Map<String, Object> topUp(Principal me, @Valid @RequestBody TopUp req) {
-        if (!devTopUp) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        ledger.move("dev:" + me.getName() + ":" + req.key(), "DEV_TOPUP", "external:dev", "user:" + me.getName(), req.amount());
-        return mine(me);
+    @PostMapping("/statement")
+    public ResponseEntity<ApiResponse<WalletStatementResponse>> getStatement(
+            @Valid @RequestBody WalletStatementRequest request,
+            Authentication auth) {
+        String email = auth.getName();
+        WalletStatementResponse statement = walletService.getStatement(email, request);
+        return ResponseEntity.ok(ApiResponse.success("Wallet statement retrieved successfully", statement));
     }
 
-    @PostMapping("/internal/ledger/contribute")
-    public void contribute(@Valid @RequestBody Transfer t) {
-        if (profiles.frozen(t.userId())) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This wallet is frozen");
-        ledger.move(t.key(), "CONTRIBUTION", "user:" + t.userId(), "escrow:" + t.campaignId(), t.amount());
-    }
+    // Endpoints keyed by real userId -
 
-    /** Says whether a contribution was taken from the sponsor. If it was not, it is cancelled so it never will be. */
-    @PostMapping("/internal/ledger/settle")
-    public Map<String, Object> settle(@Valid @RequestBody Settle s) {
-        if (!s.key().startsWith("contribution:")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only a contribution can be settled");
+    @PostMapping("/create")
+    public ResponseEntity<ApiResponse<WalletResponse>> createWallet(Authentication auth, HttpServletRequest request) {
+        boolean staff = auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_FINANCE".equals(a.getAuthority()));
+        if (staff) {
+            throw new com.brightforth.wallet.exceptions.StaffWalletNotAllowedException(
+                    "Admin and finance accounts do not hold a wallet. Company money is handled in the finance tools.");
         }
-        return Map.of("applied", ledger.settle(s.key()));
+        String userId = resolveUserId(request);
+        String email = auth.getName();
+        WalletResponse wallet = walletService.createWallet(userId, email);
+        return ResponseEntity.ok(ApiResponse.success("Wallet created", wallet));
     }
 
-    @PostMapping("/internal/ledger/release")
-    public void release(@Valid @RequestBody Transfer t) {
-        String to = t.destination();
-        if (to == null || !(to.startsWith("user:") || to.equals("creditor:" + t.campaignId()))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid destination");
-        }
-        ledger.move(t.key(), "MILESTONE_RELEASE", "escrow:" + t.campaignId(), to, t.amount());
+    @PostMapping("/deposit")
+    public ResponseEntity<ApiResponse<PaymentResponse>> deposit(
+            @Valid @RequestBody DepositRequest depositRequest,
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        String email = auth.getName();
+        PaymentResponse response = depositService.initiateDeposit(userId, email, depositRequest);
+        return ResponseEntity.ok(ApiResponse.success("Deposit initiated", response));
     }
 
-    @PostMapping("/internal/ledger/refund")
-    public void refund(@Valid @RequestBody Transfer t) {
-        ledger.move(t.key(), "REFUND", "escrow:" + t.campaignId(), "user:" + t.userId(), t.amount());
-    }
-
-    @PostMapping("/api/v1/admin/creditor-payouts/{campaignId}")
-    public Map<String, Object> creditorPaid(@PathVariable String campaignId, @Valid @RequestBody Reference req) {
-        ledger.move("creditor:" + campaignId + ":" + req.reference(), "CREDITOR_PAID", "creditor:" + campaignId, "external:creditor", req.amount());
-        return Map.of("remaining", ledger.balance("creditor:" + campaignId));
+    @PostMapping("/transfer")
+    public ResponseEntity<ApiResponse<PaymentResponse>> transfer(
+            @Valid @RequestBody TransferRequest transferRequest,
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        PaymentResponse response = transferService.transfer(userId, transferRequest);
+        return ResponseEntity.ok(ApiResponse.success("Transfer successful", response));
     }
 
     /**
-     * The wallets that can receive paybill payments, for the Hakikisha service. A frozen or blocked wallet is listed as frozen, so
-     * the name lookup refuses it and Safaricom never takes the payment.
+     * Every transfer where the authenticated user is EITHER the sender or
+     * the recipient, newest first - each record's "direction" field
+     * ("SENT"/"RECEIVED") tells you which side you're looking at.
+     * GET /wallet/transfer/history
      */
-    @GetMapping("/internal/accounts")
-    public Map<String, Object> accounts(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "200") int size) {
-        int s = Math.max(1, Math.min(size, 500));
-        Query all = Query.query(Criteria.where("phone").ne(null).and("name").nin(null, ""));
-        long total = mongo.count(all, WalletProfile.class);
-        Query q = Query.of(all).with(PageRequest.of(Math.max(page, 0), s, Sort.by("_id")));
-        List<Map<String, Object>> rows = mongo.find(q, WalletProfile.class).stream().<Map<String, Object>>map(p -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("userId", p.userId);
-            m.put("accountNumber", p.phone);
-            m.put("fullName", p.name);
-            m.put("frozen", p.frozen || p.blocked);
-            return m;
-        }).toList();
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("content", rows);
-        out.put("page", Math.max(page, 0));
-        out.put("totalPages", (int) Math.ceil(total / (double) s));
-        return out;
+    @GetMapping("/transfer/history")
+    public ResponseEntity<ApiResponse<List<TransferRecordResponse>>> getTransferHistory(
+            @RequestParam(required = false) TransferStatus status,
+            @RequestParam(required = false) String direction,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        List<TransferRecordResponse> history = transferService.getTransferHistory(userId, status, direction, fromDate, toDate);
+        return ResponseEntity.ok(ApiResponse.success("Transfer history retrieved", history));
+    }
+
+    @PutMapping("/freeze")
+    public ResponseEntity<ApiResponse<WalletResponse>> freeze(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        return ResponseEntity.ok(ApiResponse.success("Wallet frozen", walletService.freezeWallet(userId)));
+    }
+
+    @PutMapping("/unfreeze")
+    public ResponseEntity<ApiResponse<WalletResponse>> unfreeze(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        return ResponseEntity.ok(ApiResponse.success("Wallet unfrozen", walletService.unfreezeWallet(userId)));
+    }
+
+    @PutMapping("/paypal-email")
+    public ResponseEntity<ApiResponse<WalletResponse>> updatePaypalEmail(
+            @Valid @RequestBody UpdatePaypalEmailRequest updateRequest,
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        WalletResponse response = walletService.updatePaypalEmail(userId, updateRequest.getPaypalEmail());
+        return ResponseEntity.ok(ApiResponse.success("PayPal email updated", response));
+    }
+
+    @PutMapping("/paypal/disconnect")
+    public ResponseEntity<ApiResponse<WalletResponse>> disconnectPaypal(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        WalletResponse response = walletService.disconnectPaypalAccount(userId);
+        return ResponseEntity.ok(ApiResponse.success(
+                "PayPal account unlinked. Note: this does not revoke access on PayPal's side.", response));
+    }
+
+    @PostMapping("/paypal/link")
+    public ResponseEntity<ApiResponse<Map<String, String>>> createPaypalLink(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        Map<String, String> result = paypalDepositService.createPaypalLinkToken(userId);
+        return ResponseEntity.ok(ApiResponse.success("PayPal link initiated", result));
+    }
+
+    @PostMapping("/paypal/link/confirm")
+    public ResponseEntity<ApiResponse<Void>> confirmPaypalLink(
+            @RequestBody Map<String, String> body,
+            Authentication auth, HttpServletRequest request) {
+        String setupTokenId = body.get("setupTokenId");
+        if (setupTokenId == null || setupTokenId.isBlank()) {
+            throw new IllegalArgumentException("setupTokenId is required");
+        }
+        String userId = resolveUserId(request);
+        paypalDepositService.confirmPaypalLink(setupTokenId, userId);
+        return ResponseEntity.ok(ApiResponse.success("PayPal account linked"));
+    }
+
+    @GetMapping("/paypal/account")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getPaypalAccount(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+
+        var walletOpt = walletRepository.findByUserId(userId);
+        Map<String, Object> info = new HashMap<>();
+
+        if (walletOpt.isPresent()) {
+            Wallet wallet = walletOpt.get();
+            info.put("linked", wallet.getPaypalVaultId() != null);
+            info.put("email", wallet.getPaypalConnectedEmail());
+            info.put("vaultId", wallet.getPaypalVaultId());
+            info.put("customerId", wallet.getPaypalCustomerId());
+        } else {
+            info.put("linked", false);
+        }
+
+        return ResponseEntity.ok(ApiResponse.success("PayPal account status retrieved", info));
+    }
+
+    /**
+     * The user's default currency: what the app pre-selects when they type
+     * an amount and what it shows equivalents in. Records stay USD.
+     */
+    @PutMapping("/preferred-currency")
+    public ResponseEntity<ApiResponse<WalletResponse>> updatePreferredCurrency(
+            @Valid @RequestBody UpdatePreferredCurrencyRequest updateRequest,
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        WalletResponse response = walletService.updatePreferredCurrency(userId, updateRequest.getCurrency());
+        return ResponseEntity.ok(ApiResponse.success("Default currency updated", response));
+    }
+
+    /** Every rate from USD, for the currency picker and the live equivalent under an amount. */
+    @GetMapping("/rates")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> currencyRates() {
+        return ResponseEntity.ok(ApiResponse.success("Exchange rates retrieved", walletService.currencyRates()));
+    }
+
+    @PutMapping("/mpesa-phone")
+    public ResponseEntity<ApiResponse<WalletResponse>> updateMpesaPhone(
+            @Valid @RequestBody UpdateMpesaPhoneRequest updateRequest,
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        WalletResponse response = walletService.updateMpesaPhoneNumber(userId, updateRequest.getMpesaPhoneNumber());
+        return ResponseEntity.ok(ApiResponse.success("M-Pesa phone number updated", response));
+    }
+
+    @DeleteMapping("/mpesa-phone")
+    public ResponseEntity<ApiResponse<WalletResponse>> removeMpesaPhone(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        return ResponseEntity.ok(ApiResponse.success("M-Pesa phone number removed", walletService.clearMpesaPhoneNumber(userId)));
+    }
+
+    @DeleteMapping("/pochi-phone")
+    public ResponseEntity<ApiResponse<WalletResponse>> removePochiPhone(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        return ResponseEntity.ok(ApiResponse.success("Pochi phone number removed", walletService.clearPochiPhoneNumber(userId)));
+    }
+
+    @PutMapping("/pochi-phone")
+    public ResponseEntity<ApiResponse<WalletResponse>> updatePochiPhone(
+            @Valid @RequestBody UpdatePochiPhoneRequest updateRequest,
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        WalletResponse response = walletService.updatePochiPhoneNumber(userId, updateRequest.getPochiPhoneNumber());
+        return ResponseEntity.ok(ApiResponse.success("Pochi phone number updated", response));
+    }
+
+    @PostMapping("/stripe/setup-intent")
+    public ResponseEntity<ApiResponse<Map<String, String>>> createStripeSetupIntent(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        String email = auth.getName();
+        Map<String, String> result = stripeDepositService.createStripeSetupIntent(userId, email);
+        return ResponseEntity.ok(ApiResponse.success("Setup intent created", result));
+    }
+
+    @PostMapping("/stripe/setup-intent/confirm")
+    public ResponseEntity<ApiResponse<Void>> confirmStripeSetupIntent(
+            @RequestBody Map<String, String> body,
+            Authentication auth, HttpServletRequest request) {
+        String setupIntentId = body.get("setupIntentId");
+        if (setupIntentId == null || setupIntentId.isBlank()) {
+            throw new IllegalArgumentException("setupIntentId is required");
+        }
+        String userId = resolveUserId(request);
+        stripeDepositService.confirmStripeSetupIntent(setupIntentId, userId);
+        return ResponseEntity.ok(ApiResponse.success("Card saved"));
+    }
+
+    /**
+     * Lists every saved card for this wallet, newest first. Distinct from
+     * hasSavedCard/cardBrand/cardLast4 on the main GET /wallet response,
+     * which only reflects whichever card is currently the default - this
+     * is the full set, for a "manage payment methods" screen.
+     * GET /wallet/stripe/cards
+     */
+    @GetMapping("/stripe/cards")
+    public ResponseEntity<ApiResponse<List<SavedCardResponse>>> listStripeSavedCards(
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        List<SavedCardResponse> response = stripeDepositService.listSavedCards(userId).stream()
+                .map(c -> new SavedCardResponse(c.getStripePaymentMethodId(), c.getBrand(), c.getLast4(), c.isDefault()))
+                .toList();
+        return ResponseEntity.ok(ApiResponse.success("Saved cards retrieved", response));
+    }
+
+    /**
+     * Removes one specific saved card. If it was the default, the
+     * next-most-recent remaining card is promoted automatically.
+     * DELETE /wallet/stripe/cards/{paymentMethodId}
+     */
+    @DeleteMapping("/stripe/cards/{paymentMethodId}")
+    public ResponseEntity<ApiResponse<Void>> removeStripeSavedCard(
+            @PathVariable String paymentMethodId, Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        stripeDepositService.removeSavedCard(userId, paymentMethodId);
+        return ResponseEntity.ok(ApiResponse.success("Saved card removed"));
+    }
+
+    /**
+     * Catches DELETE /wallet/stripe/cards or /wallet/stripe/cards/ - i.e.
+     * paymentMethodId was omitted or resolved to an empty string (e.g. an
+     * unset Postman variable). Spring can't route a request like this to
+     * removeStripeSavedCard above, since that mapping's {paymentMethodId}
+     * segment requires a non-empty value - without this companion mapping,
+     * the request falls through to Spring's static-resource handler and
+     * surfaces as a generic 500 instead of a clear validation error.
+     */
+    @DeleteMapping({"/stripe/cards", "/stripe/cards/"})
+    public ResponseEntity<ApiResponse<Void>> removeStripeSavedCardMissingId() {
+        throw new IllegalArgumentException(
+                "paymentMethodId is required - DELETE /wallet/stripe/cards/{paymentMethodId}");
+    }
+
+    /**
+     * Switches which saved card future deposits charge. App-level concept
+     * only - no Stripe call involved.
+     * PUT /wallet/stripe/cards/{paymentMethodId}/default
+     */
+    @PutMapping("/stripe/cards/{paymentMethodId}/default")
+    public ResponseEntity<ApiResponse<Void>> setDefaultStripeSavedCard(
+            @PathVariable String paymentMethodId, Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        stripeDepositService.setDefaultSavedCard(userId, paymentMethodId);
+        return ResponseEntity.ok(ApiResponse.success("Default card updated"));
+    }
+
+    /**
+     * Same reasoning as removeStripeSavedCardMissingId above - catches
+     * PUT /wallet/stripe/cards/default (paymentMethodId segment collapsed
+     * away entirely) with a clear validation error instead of a 500.
+     */
+    @PutMapping("/stripe/cards/default")
+    public ResponseEntity<ApiResponse<Void>> setDefaultStripeSavedCardMissingId() {
+        throw new IllegalArgumentException(
+                "paymentMethodId is required - PUT /wallet/stripe/cards/{paymentMethodId}/default");
+    }
+
+    // Stripe Connect (bank withdrawal linking)
+    // Distinct from /wallet/stripe/setup-intent above, which saves a CARD
+    // for deposits. This links an external bank account (via Stripe Connect
+    // Express onboarding) for withdrawals - see DisbursementService's
+    // STRIPE branch. International users only (US/UK/EU banks); Kenya stays
+    // on M-Pesa/Flutterwave.
+
+    /**
+     * Starts (or resumes) Stripe Connect onboarding. Returns a single-use
+     * onboardingUrl - redirect the user to it immediately.
+     * POST /wallet/stripe/connect/link
+     */
+    @PostMapping("/stripe/connect/link")
+    public ResponseEntity<ApiResponse<Map<String, String>>> linkStripeConnectAccount(
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        String email = auth.getName();
+        Map<String, String> result = stripeDepositService.createStripeConnectLink(userId, email);
+        return ResponseEntity.ok(ApiResponse.success("Stripe Connect onboarding started", result));
+    }
+
+    /**
+     * Unlinks the wallet's Stripe Connect account. See WalletService.
+     * disconnectStripeConnectAccount for why this doesn't (and can't)
+     * revoke anything on Stripe's own side.
+     * DELETE /wallet/stripe/connect/link
+     */
+    @DeleteMapping("/stripe/connect/link")
+    public ResponseEntity<ApiResponse<WalletResponse>> unlinkStripeConnectAccount(
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        WalletResponse response = walletService.disconnectStripeConnectAccount(userId);
+        return ResponseEntity.ok(ApiResponse.success(
+                "Stripe bank account unlinked. Future withdrawal requests will need a new link.", response));
+    }
+
+    /**
+     * Read-only cached status (linked/payoutsEnabled/bank display info),
+     * kept in sync by the account.updated Connect webhook - same
+     * "cached, webhook-synced" pattern as getPaypalAccount/getFlutterwaveAccount.
+     * GET /wallet/stripe/connect/account
+     */
+    @GetMapping("/stripe/connect/account")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getStripeConnectAccount(
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+
+        var walletOpt = walletRepository.findByUserId(userId);
+        Map<String, Object> info = new HashMap<>();
+
+        if (walletOpt.isPresent()) {
+            Wallet wallet = walletOpt.get();
+            info.put("linked", wallet.getStripeConnectedAccountId() != null);
+            info.put("accountId", wallet.getStripeConnectedAccountId());
+            info.put("payoutsEnabled", wallet.isStripePayoutsEnabled());
+            info.put("country", wallet.getStripeConnectedAccountCountry());
+            info.put("bankName", wallet.getStripeExternalBankName());
+            info.put("bankLast4", wallet.getStripeExternalBankLast4());
+        } else {
+            info.put("linked", false);
+        }
+
+        return ResponseEntity.ok(ApiResponse.success("Stripe Connect account status retrieved", info));
+    }
+
+    /**
+     * Actively queries Stripe for this account's current status rather than
+     * waiting on the webhook - call right after the user returns from
+     * onboarding (Stripe's return_url) so the UI reflects reality
+     * immediately instead of showing stale "not enabled" until the webhook
+     * arrives (which can lag, or be missed if the Connect webhook endpoint
+     * isn't fully set up yet).
+     * POST /wallet/stripe/connect/refresh
+     */
+    @PostMapping("/stripe/connect/refresh")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> refreshStripeConnectStatus(
+            Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+        Map<String, Object> info = walletService.refreshStripeConnectStatus(userId);
+        return ResponseEntity.ok(ApiResponse.success("Stripe Connect status refreshed", info));
+    }
+
+    @PostMapping("/deposit/paypal/confirm")
+    public ResponseEntity<ApiResponse<PaymentResponse>> confirmPaypalDeposit(
+            @RequestBody Map<String, String> body,
+            Authentication auth, HttpServletRequest request) {
+        String orderId = body.get("orderId");
+        if (orderId == null || orderId.isBlank()) {
+            throw new IllegalArgumentException("orderId is required");
+        }
+        String userId = resolveUserId(request);
+        PaymentResponse response = paypalDepositService.confirmPaypalDeposit(orderId, userId);
+        return ResponseEntity.ok(ApiResponse.success("PayPal deposit processed", response));
+    }
+
+    @PostMapping("/deposit/stripe/confirm")
+    public ResponseEntity<ApiResponse<PaymentResponse>> confirmStripeDeposit(
+            @RequestBody Map<String, String> body,
+            Authentication auth, HttpServletRequest request) {
+        String paymentIntentId = body.get("paymentIntentId");
+        if (paymentIntentId == null || paymentIntentId.isBlank()) {
+            throw new IllegalArgumentException("paymentIntentId is required");
+        }
+        String userId = resolveUserId(request);
+        PaymentResponse response = stripeDepositService.confirmStripeDeposit(paymentIntentId, userId);
+        return ResponseEntity.ok(ApiResponse.success("Stripe deposit processed", response));
+    }
+
+    @PostMapping("/deposit/flutterwave/confirm")
+    public ResponseEntity<ApiResponse<PaymentResponse>> confirmFlutterwaveDeposit(
+            @RequestBody Map<String, String> body,
+            Authentication auth, HttpServletRequest request) {
+        String txRef = body.get("txRef");
+        if (txRef == null || txRef.isBlank()) {
+            throw new IllegalArgumentException("txRef is required");
+        }
+        String userId = resolveUserId(request);
+        PaymentResponse response = flutterwaveDepositService.confirmFlutterwaveDeposit(txRef, userId);
+        return ResponseEntity.ok(ApiResponse.success("Flutterwave deposit processed", response));
+    }
+
+    @PostMapping("/flutterwave/link")
+    public ResponseEntity<ApiResponse<Map<String, String>>> linkFlutterwaveAccount(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+
+        walletRepository.findByUserId(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Wallet not found for userId: " + userId));
+
+        log.info("Flutterwave account linking initiated: userId={}", userId);
+
+        Map<String, String> response = new HashMap<>();
+        response.put("message", "Flutterwave account linking initiated");
+
+        return ResponseEntity.ok(ApiResponse.success("Flutterwave linking initiated", response));
+    }
+
+    @PostMapping("/flutterwave/link/confirm")
+    public ResponseEntity<ApiResponse<Void>> confirmFlutterwaveLink(
+            @RequestBody Map<String, String> body,
+            Authentication auth, HttpServletRequest request) {
+        String customerId = body.get("customerId");
+        String paymentMethodId = body.get("paymentMethodId");
+        String network = body.get("network");
+        String phone = body.get("phone");
+
+        if (customerId == null || customerId.isBlank()) {
+            throw new IllegalArgumentException("customerId is required");
+        }
+
+        String userId = resolveUserId(request);
+
+        Wallet wallet = walletRepository.findByUserId(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Wallet not found for userId: " + userId));
+
+        flutterwaveService.linkFlutterwaveAccount(wallet, customerId, paymentMethodId, network, phone);
+        walletRepository.save(wallet);
+
+        log.info("Flutterwave account linked: userId={} customerId={}", userId, customerId);
+
+        return ResponseEntity.ok(ApiResponse.success("Flutterwave account linked successfully"));
+    }
+
+    @DeleteMapping("/flutterwave/link")
+    public ResponseEntity<ApiResponse<Void>> unlinkFlutterwaveAccount(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+
+        Wallet wallet = walletRepository.findByUserId(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Wallet not found for userId: " + userId));
+
+        flutterwaveService.unlinkAccount(wallet);
+        walletRepository.save(wallet);
+
+        log.info("Flutterwave account unlinked: userId={}", userId);
+
+        return ResponseEntity.ok(ApiResponse.success("Flutterwave account unlinked"));
+    }
+
+    @GetMapping("/flutterwave/account")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getFlutterwaveAccount(Authentication auth, HttpServletRequest request) {
+        String userId = resolveUserId(request);
+
+        var walletOpt = walletRepository.findByUserId(userId);
+        Map<String, Object> info = new HashMap<>();
+
+        if (walletOpt.isPresent()) {
+            Wallet wallet = walletOpt.get();
+            info.put("linked", wallet.getFlutterwaveCustomerId() != null);
+            info.put("customerId", wallet.getFlutterwaveCustomerId());
+            info.put("paymentMethodId", wallet.getFlutterwavePaymentMethodId());
+            info.put("network", wallet.getFlutterwavePaymentMethodNetwork());
+            info.put("phone", wallet.getFlutterwavePaymentMethodPhone());
+        } else {
+            info.put("linked", false);
+        }
+
+        return ResponseEntity.ok(ApiResponse.success("Flutterwave account status retrieved", info));
     }
 }

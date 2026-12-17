@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/peacemakerbill/brightforth-wallet-service/actions/workflows/ci.yml/badge.svg)](https://github.com/peacemakerbill/brightforth-wallet-service/actions/workflows/ci.yml)
 
-Every movement of money on Brightforth goes through this service as a double-entry ledger transaction. It takes deposits through M-Pesa, either an STK push or a payment to the paybill with the customer's phone number as the account number. It holds campaign funds, and pays withdrawals out automatically through M-Pesa B2C or leaves them for a finance user to pay by hand.
+One US dollar wallet for every person on Brightforth. Money comes in and goes out through five providers: M-Pesa, Stripe, PayPal, Flutterwave and NOWPayments. The funding service moves sponsor money through this service into campaign escrow and out to creators and creditors.
 
 Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 
@@ -13,6 +13,7 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 - [What it does](#what-it-does)
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
+- [Providers](#providers)
 - [API](#api)
 - [Project layout](#project-layout)
 - [Testing](#testing)
@@ -23,17 +24,16 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 
 <img src="docs/assets/flow.svg" width="100%" alt="How the Wallet Service works">
 
-- Balances in KES, stored as integer cents
-- STK push deposits. A callback is treated as a hint and the result is confirmed with Safaricom before anything is credited
-- Paybill deposits. The account number is the owner's phone number. Every payment is written down before anything else happens, held in a suspense account, and then moved to the wallet. A payment that matches no wallet stays in suspense for staff to assign or return
-- Name check for paybill payments through the [C2B Hakikisha service](https://github.com/peacemakerbill/brightforth-c2b-hakikisha-service), which shows Safaricom the owner's name before the customer pays
-- B2C Hakikisha is part of this service: with `MPESA_NAME_CHECK` on, a withdrawal first asks Safaricom whose name the phone number is registered to, and refuses it when that name does not fit the wallet owner. There is no B2B Hakikisha because the wallet pays out to phone numbers only
-- Withdrawals hold the money the moment they are requested. They need a fresh password confirmation and are paid out by Safaricom (B2C) or by a finance user
-- A payout whose result is unknown is never failed automatically. It waits as `UNCONFIRMED` until a person has looked at M-Pesa
-- Finance tools: register the paybill addresses, ask for the account balance or the state of a payment, reverse a payment, and recover payments from a pull report
-- Admin tools: freeze a wallet, correct a balance with a reason on record, and a ledger report that proves the books add up to zero
-- Idempotent ledger operations, safe to retry, and a sweeper that finishes whatever a crash left half done
-- Internal endpoints for contribution, release and refund, used by the funding service
+- Every wallet is in US dollars. The first visit to `GET /api/v1/wallet` opens it. Staff accounts (ADMIN and FINANCE) hold no wallet
+- Deposits and withdrawals through M-Pesa (STK push, paybill, B2C, B2B, Pochi), Stripe (cards, Connect payouts), PayPal, Flutterwave (cards, bank, mobile money) and NOWPayments (crypto)
+- Providers that charge in another currency, such as M-Pesa in shillings, are converted at the live Frankfurter rate and the rate is kept on the record
+- Wallet to wallet transfers with a configurable fee, saved cards and linked payout accounts, and a preferred display currency that never changes the stored balance
+- Name check on the phone number before an M-Pesa payout, using the Safaricom B2C Hakikisha product
+- Paybill payments are matched to a wallet by the owner's M-Pesa number. The [C2B Hakikisha service](https://github.com/peacemakerbill/brightforth-c2b-hakikisha-service) reads the wallet list from `/internal/accounts` and shows the owner's name before the customer pays
+- Reconciliation: stuck deposits and withdrawals are listed for staff, and a sweeper settles what a provider callback never reported
+- Finance tools: reports, gateway balances, manual credits and debits with a reason on record, exchange rates, and M-Pesa balance, status, reversal and pull queries
+- Settings that staff change at runtime are stored encrypted in MongoDB and applied before `.env`
+- Internal ledger routes used by the funding service for contributions, releases, refunds and creditor payouts
 
 ## Getting started
 
@@ -49,15 +49,13 @@ Maven is not needed. The wrapper (`./mvnw`) downloads it.
 
 ### 2. Start MongoDB
 
-Brightforth needs MongoDB running as a replica set (a single node is fine). If you do not have one, Docker is the quickest way:
+The ledger uses multi-document transactions, so MongoDB must run as a replica set. A single node is fine:
 
 ```bash
 docker run -d --name brightforth-mongo -p 27017:27017 -v brightforth-mongo:/data/db mongo:8 --replSet rs0
 sleep 5
 docker exec brightforth-mongo mongosh --quiet --eval 'rs.initiate()'
 ```
-
-If you already run `mongod` yourself, add `replication: { replSetName: rs0 }` to `/etc/mongod.conf`, restart it and run `mongosh --eval 'rs.initiate()'` once.
 
 ### 3. Create the keys
 
@@ -67,29 +65,11 @@ cd brightforth-wallet-service
 cp .env.example .env
 ```
 
-Copy `JWT_PUBLIC_KEY` and `INTERNAL_API_KEY` from the auth service's `.env`. They must be identical. If you have not created them yet, the commands are in the [auth service setup](https://github.com/peacemakerbill/brightforth-auth-service#3-create-the-keys).
+Copy `JWT_PUBLIC_KEY` and `INTERNAL_API_KEY` from the auth service's `.env`. They must be identical in every service.
 
-### 4. Point it at your database
+### 4. Connect the providers you want
 
-In `.env`, set `JWT_PUBLIC_KEY` and `INTERNAL_API_KEY` as above. `MONGODB_URI` already points at the MongoDB from step 2:
-
-```
-MONGODB_URI=mongodb://localhost:27017/brightforth_wallet?replicaSet=rs0&directConnection=true
-```
-
-For local work, set `WALLET_DEV_TOPUP=true` and you can fund a wallet without M-Pesa.
-
-To test real payments against the Daraja sandbox:
-
-1. Create an app on the Daraja Developer Portal and copy its consumer key, consumer secret and passkey into `.env`.
-2. Expose port 9105 over HTTPS (ngrok or Cloudflare Tunnel both work).
-3. Set `MPESA_CALLBACK_SECRET` to the output of `openssl rand -hex 24`, and `MPESA_PUBLIC_URL` to the HTTPS address of the tunnel, with no path.
-4. Restart the service. An STK push can now be started from the console.
-5. To try paybill payments, sign in as an administrator, call `POST /api/v1/admin/mpesa/register-c2b`, then `POST /api/v1/admin/mpesa/simulate-c2b` with a phone number that belongs to a wallet. Open that wallet first, because a wallet receives paybill payments once its owner has opened it.
-
-Safaricom refuses any callback address that contains the word `mpesa`. The addresses this service gives it are `/webhooks/stk/...`, `/webhooks/c2b/...`, `/webhooks/b2c/...` and `/webhooks/ops/...`, so they are accepted.
-
-To pay withdrawals automatically, also set `MPESA_INITIATOR_NAME`, `MPESA_INITIATOR_PASSWORD` and `MPESA_CERTIFICATE`, then `MPESA_B2C_ENABLED=true`. Keep it `false` until the sandbox payout works end to end.
+Everything works without any provider keys, except the deposits and withdrawals of that provider. Add the keys for the ones you want to try, then expose port 9105 over HTTPS (ngrok or Cloudflare Tunnel both work) and set `PUBLIC_URL` to that address with no path. Every callback address is built from it.
 
 ### 5. Run it
 
@@ -107,85 +87,70 @@ Then open **http://localhost:9105/console** to try the API from the browser.
 
 ## Configuration
 
-Settings are read from environment variables, or from `.env` in the project root. `.env` is git-ignored.
+Settings are read from environment variables, or from `.env` in the project root. `.env` is git-ignored. Every variable has a safe default, so the service starts with only the keys in the table below.
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `MONGODB_URI` | yes | `mongodb://localhost:27017/brightforth_wallet?replicaSet=rs0&directConnection=true` | MongoDB connection string. Must be a replica set |
+| `MONGODB_URI` | yes | `mongodb://localhost:27017/brightforth_wallet_usd?replicaSet=rs0&directConnection=true` | MongoDB connection string. Must be a replica set |
 | `JWT_PUBLIC_KEY` | yes |  | RSA public key that verifies tokens. Base64 DER. Same value in all six services |
-| `INTERNAL_API_KEY` | yes |  | Key for service-to-service calls. At least 32 characters. Same value in all six services |
+| `INTERNAL_API_KEY` | yes |  | Key for service to service calls. At least 32 characters. Same value in all six services |
+| `AUTH_SERVICE_URL` | no | `http://localhost:9101` | The auth service, asked for emails, names and logged out sessions |
 | `SERVER_PORT` | no | `9105` | HTTP port |
-| `ALLOWED_ORIGINS` | production | `http://localhost:*,http://127.0.0.1:*` | Origins allowed by CORS, comma separated |
-| `CONSOLE_ENABLED` | no | `true` | Serves the test console at `/console`. **Set to `false` in production** |
-| `AUTH_SERVICE_URL` | production | `http://localhost:9101` | Base URL of the auth service, polled for logged-out sessions |
-| `WALLET_DEV_TOPUP` | no | `false` | Enables fake top-ups for local testing. **Never `true` in production** |
-| `MPESA_BASE_URL` | no | `https://sandbox.safaricom.co.ke` | `https://api.safaricom.co.ke` in production |
-| `MPESA_CONSUMER_KEY` | for M-Pesa |  | From the Daraja Developer Portal |
-| `MPESA_CONSUMER_SECRET` | for M-Pesa |  | From the Daraja Developer Portal |
-| `MPESA_SHORTCODE` | for M-Pesa | `174379` | The shortcode for STK push. The default is the sandbox shortcode |
-| `MPESA_PASSKEY` | for STK push |  | Lipa na M-Pesa Online passkey |
-| `MPESA_CALLBACK_SECRET` | for M-Pesa |  | Random text, 16 characters or more. It is part of every address Safaricom calls |
-| `MPESA_PUBLIC_URL` | for M-Pesa |  | Public HTTPS address of this service, with no path. The callback addresses are built from it |
-| `MPESA_CALLBACK_URL` | no |  | Full STK address, `<public address>/webhooks/stk/<MPESA_CALLBACK_SECRET>`. Built for you when `MPESA_PUBLIC_URL` is set |
-| `MPESA_PAYBILL` | no | `MPESA_SHORTCODE` | The paybill customers pay by hand |
-| `MPESA_C2B_RESPONSE_TYPE` | no | `Completed` | What Safaricom does with a paybill payment when we cannot be reached. `Cancelled` refuses it |
-| `MPESA_INITIATOR_NAME` | for payouts |  | The API operator user from the M-PESA Organization Portal |
-| `MPESA_INITIATOR_PASSWORD` | for payouts |  | That user's password |
-| `MPESA_CERTIFICATE` | for payouts |  | Path to Safaricom's `.cer` file for your environment, or the certificate text. Sandbox and production use different files |
-| `MPESA_B2C_ENABLED` | no | `false` | `true` pays withdrawals automatically. `false` keeps them manual |
-| `MPESA_B2C_MIN`, `MPESA_B2C_MAX` | no | `10`, `150000` | Withdrawal limits in shillings while payouts are automatic |
-| `MPESA_NAME_CHECK` | no | `false` | Checks that the name on the M-Pesa number fits the account name before a withdrawal |
-| `MPESA_NAME_CHECKS_PER_HOUR` | no | `10` | Name checks one person can trigger in an hour |
-| `MPESA_PULL_NOMINATED_NUMBER` | for pull reports |  | The phone that registered the paybill |
-| `MPESA_CALLBACK_ALLOWED_IPS` | no |  | Comma separated addresses allowed to call the callbacks. Empty allows any caller with the right secret |
-| `MPESA_TRUST_PROXY` | no | `false` | `true` when a trusted proxy sets `X-Forwarded-For` |
-| `WALLET_ADJUSTMENT_MAX` | no | `100000` | Largest balance correction in shillings |
+| `PUBLIC_URL` | for providers |  | Public HTTPS address of this service. Callback addresses are built from it |
+| `FRONTEND_URL` | no | `http://localhost:2000` | The app. Allowed by CORS and used for provider return pages |
+| `CORS_ALLOWED_ORIGINS` | production |  | More browser origins, comma separated. Any localhost port is always allowed |
+| `CONSOLE_ENABLED` | no | `true` | Serves the test console at `/console`. Set to `false` in production |
+| `MPESA_CALLBACK_ALLOWED_IPS` | production |  | Addresses allowed to call the M-Pesa callbacks, comma separated. Safaricom does not sign them, so set this before going live |
+| `COMMISSION_INTERNAL_TRANSFER_RATE` | no | `0.01` | Fee on wallet to wallet transfers, as a fraction |
+| `COMMISSION_GATEWAY_RATE` | no | `0.03` | Fee on withdrawals through a provider, as a fraction |
+
+The provider variables are listed in [`.env.example`](.env.example), grouped by provider. Each callback address can be set on its own (for example `MPESA_B2C_RESULT_URL`) when it must differ from the one built from `PUBLIC_URL`.
+
+## Providers
+
+| Provider | Deposits | Withdrawals | Needs |
+|---|---|---|---|
+| M-Pesa | STK push, paybill | B2C, Pochi, B2B (staff) | Daraja keys, shortcode, passkey, initiator and certificate |
+| Stripe | Card checkout, saved cards | Connect bank payout | Secret and publishable keys, webhook secrets |
+| PayPal | Order and capture | Payout to a PayPal email | Client id and secret, webhook id |
+| Flutterwave | Card, bank, mobile money | Bank transfer, mobile money | Client id and secret, encryption key, webhook hash |
+| NOWPayments | Crypto invoice | Crypto payout with email code | API key, IPN secret, payout login |
+
+Safaricom refuses a callback address that contains the word `mpesa` for STK push and paybill. This service gives it `/payments/stk-callback`, `/payments/c2b-validation` and `/payments/c2b-confirmation`, so they are accepted.
 
 ## API
 
-All `/api/v1` endpoints expect `Authorization: Bearer <access token>` unless they are part of signing in. `/internal` endpoints are for other Brightforth services and must not be exposed to the internet.
-
-The endpoints you will use most:
+Every route is listed in [docs/api.md](docs/api.md). A Postman collection is in [`postman/`](postman/). The routes you will use most:
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/v1/wallet` | My balance, paybill number and account number |
-| `GET` | `/api/v1/wallet/history` | My transactions |
-| `POST` | `/api/v1/wallet/deposits/stk` | Start an STK push. The phone is optional and defaults to the one on the profile |
-| `GET` | `/api/v1/wallet/deposits/{id}` | Check a deposit |
-| `POST` | `/api/v1/wallet/withdrawals` | Request a withdrawal |
-| `GET` | `/api/v1/wallet/withdrawals` | My withdrawals |
-| `POST` | `/api/v1/admin/withdrawals/{id}/paid` | Record a completed payout (finance) |
-| `POST` | `/api/v1/admin/mpesa/register-c2b` | Register the paybill addresses with Safaricom (finance) |
-| `GET` | `/api/v1/admin/c2b/receipts?status=IN_SUSPENSE` | Paybill payments that matched no wallet (finance) |
-| `POST` | `/api/v1/admin/wallets/{userId}/freeze` | Freeze a wallet (admin) |
-| `GET` | `/api/v1/admin/ledger/report` | Do the books add up (finance) |
+| `GET` | `/api/v1/wallet` | My wallet, opened on first use |
+| `POST` | `/api/v1/wallet/deposit` | Start a deposit with any provider |
+| `GET` | `/api/v1/deposits/history` | My deposits |
+| `POST` | `/api/v1/disbursements` | Request a withdrawal. Needs a fresh password confirmation |
+| `GET` | `/api/v1/disbursements/history` | My withdrawals |
+| `POST` | `/api/v1/wallet/transfer` | Send money to another wallet by email |
+| `GET` | `/api/v1/transactions/history` | Everything that moved on my wallet |
+| `GET` | `/api/v1/admin/finance/reports/summary` | Totals (finance) |
+| `GET` | `/api/v1/admin/reconciliation/pending` | Payments waiting for a decision (finance) |
 
-The old path `/api/v1/wallet/deposits/mpesa` still works, so apps built earlier keep running.
-
-Every route is listed in [docs/api.md](docs/api.md). A Postman collection is in [`postman/`](postman/).
+`/internal` routes are for other Brightforth services and carry the shared key. The funding service uses `/internal/ledger/contribute`, `settle`, `release` and `refund`, in whole cents.
 
 ## Project layout
 
 ```text
 src/main/java/com/brightforth/wallet/
-├── controllers/     HTTP endpoints
-├── services/        business logic
-├── models/          MongoDB documents, with enums in models/enums/
-├── repositories/    database access
-├── dto/             request and response types
-├── clients/         calls to other services
-├── config/          Spring configuration
-├── security/        token checks and access rules
-├── exceptions/      error types and handlers
-├── events/          application events
-└── utils/           stateless helpers
+  controllers/     HTTP endpoints
+  services/        business logic, one service per provider and direction
+  models/          MongoDB documents, with request types in models/dto and enums in models/enums
+  repositories/    database access
+  clients/         calls to the auth service
+  config/          Spring configuration, one class per provider
+  security/        token checks
+  settings/        settings staff can change at runtime
+  exceptions/      error types and handlers
+  utils/           stateless helpers
 ```
-
-A package appears only when the service has something to put in it.
-
-- MongoDB must be a replica set. The ledger uses multi-document transactions.
-- Payouts are manual until `MPESA_B2C_ENABLED=true`: a finance user sends the money and records the M-Pesa receipt.
 
 ## Testing
 
@@ -193,71 +158,18 @@ A package appears only when the service has something to put in it.
 ./mvnw verify
 ```
 
-This is the same command CI runs on every push and pull request. It runs the unit tests for phone numbers, amounts and the name matcher, and checks that the service compiles and packages.
+This is the same command CI runs on every push and pull request. It runs the unit tests and checks that the service compiles and packages.
 
 ## Deployment
 
-### Docker
-
-```bash
-docker build -t brightforth-wallet-service .
-cp deploy/env/production.env.example production.env   # fill this in, do not commit it
-docker run -d --name brightforth-wallet-service --restart unless-stopped \
-  --env-file production.env -p 127.0.0.1:9105:9105 brightforth-wallet-service
-```
-
-The port is bound to `127.0.0.1` on purpose. Put a reverse proxy with TLS in front of it. The [root repository](https://github.com/peacemakerbill/brightforth#deploying-to-a-server) has a complete walkthrough for running all services on one server.
-
-### Hosting platforms
-
-Starting configurations are included. They have not all been exercised against the live platforms, so read them before you rely on them.
-
-| Platform | File | Command or step |
-|---|---|---|
-| Render | [`deploy/render.yaml`](deploy/render.yaml) | New Blueprint, with blueprint path `deploy/render.yaml` |
-| Fly.io | [`deploy/fly.toml`](deploy/fly.toml) | `fly deploy -c deploy/fly.toml` |
-| Railway | [`deploy/railway.json`](deploy/railway.json) | Set the config file path to `deploy/railway.json` |
-| Coolify or a VPS | [`deploy/docker-compose.coolify.yml`](deploy/docker-compose.coolify.yml) | Fill in `deploy/env/production.env`, then `docker compose -f deploy/docker-compose.coolify.yml up -d --build` |
-
-### Before going live
-
-- [ ] New keys and secrets, none reused from development
-- [ ] `ALLOWED_ORIGINS` set to your real frontend address
-- [ ] `CONSOLE_ENABLED=false`
-- [ ] `/internal/**` blocked at the proxy
-- [ ] MongoDB has authentication enabled and is backed up
-- [ ] `WALLET_DEV_TOPUP=false`
+The `Dockerfile` builds a runnable image. Examples for Fly.io, Render, Railway and Coolify are in [`deploy/`](deploy/). Set `CONSOLE_ENABLED=false`, give the service a real `PUBLIC_URL`, use the production provider environments, and keep `/internal` behind your network.
 
 ## Troubleshooting
 
-| Problem | What to check |
+| Symptom | Fix |
 |---|---|
-| Errors mentioning transactions or sessions | MongoDB is running standalone. Start it as a replica set |
-| Deposit stays `PENDING` | Safaricom has not reported a final result yet. `GET /api/v1/wallet/deposits/{id}` asks again, and the service asks on its own for 24 hours |
-| Registering the paybill addresses says `400.002.02` | Safaricom refuses any address that contains the word `mpesa`. These addresses never do, so check that `MPESA_PUBLIC_URL` is right |
-| Registering says the addresses already exist | Safaricom allows one registration per paybill. On production, ask Safaricom to delete the old ones first |
-| A customer paid the paybill and the money is not in the wallet | `GET /api/v1/admin/c2b/receipts?status=IN_SUSPENSE`. The reason is on the payment, usually that the account number matched no wallet |
-| A payment never reached the wallet and is not in the list | `POST /api/v1/admin/mpesa/pull` for the period. Payments Safaricom never confirmed are recovered from its report |
-| A withdrawal is `UNCONFIRMED` | Safaricom may or may not have paid it. Check the M-PESA Organization Portal, then mark it paid or failed |
-| `428` on a withdrawal | The request needs a fresh password confirmation token in `X-Confirm-Token` |
-| `401` on every request | The token has expired, or `JWT_PUBLIC_KEY` does not match the key pair the auth service signs with |
-| CORS error in the browser | Add the frontend origin to `ALLOWED_ORIGINS` and restart |
-| Port 9105 already in use | Find the process with `lsof -i :9105`, or set `SERVER_PORT` |
-
-## Other repositories
-
-| Repository | Contents |
-|---|---|
-| [brightforth](https://github.com/peacemakerbill/brightforth) | Start here: architecture, local setup, production deployment |
-| [brightforth-auth-service](https://github.com/peacemakerbill/brightforth-auth-service) | Accounts, sign-in, 2FA, passkeys, KYC, roles |
-| [brightforth-social-service](https://github.com/peacemakerbill/brightforth-social-service) | Profiles, feed, follows, reviews, reports |
-| [brightforth-messenger-service](https://github.com/peacemakerbill/brightforth-messenger-service) | Chats, groups, statuses, files, voice and video calls |
-| [brightforth-funding-service](https://github.com/peacemakerbill/brightforth-funding-service) | Campaigns, contributions, milestone releases, refunds |
-| **brightforth-wallet-service** (this repository) | Double-entry ledger, M-Pesa deposits and payouts, paybill, withdrawals |
-| [brightforth-c2b-hakikisha-service](https://github.com/peacemakerbill/brightforth-c2b-hakikisha-service) | Name lookup that Safaricom calls before a customer pays the paybill |
-| [brightforth-ai-service](https://github.com/peacemakerbill/brightforth-ai-service) | Campaign coach, translation, scam screening |
-| [brightforth-flutter-frontend](https://github.com/peacemakerbill/brightforth-flutter-frontend) | The app, for web, Android, iOS and desktop |
-
----
-
-Built in Nairobi by [Bill Graham Peacemaker](https://github.com/peacemakerbill).
+| The service stops at start with `INTERNAL_API_KEY must be at least 32 characters` | Copy the key from the auth service's `.env` |
+| `release version 21 not supported` | Run Maven with JDK 21, not a newer default |
+| A provider answers 400 on deposit | That provider's keys or callback address are missing. Check `.env` and `PUBLIC_URL` |
+| Rates fail | The wallet could not reach Frankfurter. Check the network, or set `EXCHANGE_RATE_BASE_URL` |
+| Transactions fail with a transaction error | MongoDB is not a replica set |

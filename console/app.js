@@ -1,42 +1,63 @@
 const keys = new Map();
-let depositId = null;
+const PROVIDERS = ['MPESA', 'STRIPE', 'PAYPAL', 'FLUTTERWAVE', 'NOWPAYMENTS'];
+const keyFor = body => { const slot = JSON.stringify(body); if (!keys.has(slot)) keys.set(slot, uid()); return [slot, keys.get(slot)]; };
+const data = r => (r && r.data !== undefined ? r.data : r);
+const money = (amount, currency) => (currency && currency !== 'USD' ? currency + ' ' : 'USD ') + Number(amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const rowCard = r => h('div', {class: 'card'}, h('span', {class: 'pill'}, r.status || r.type || ''), ' ', h('b', {}, money(r.amount, r.currency)),
+  h('div', {class: 'muted'}, [r.provider, r.type, r.description, r.reference].filter(Boolean).join('  ') + (r.createdAt ? '  ' + new Date(r.createdAt).toLocaleString() : '')));
+const history = async (path, none) => { const rows = data(await api('wallet', 'GET', path)) || []; return rows.length ? rows.map(rowCard) : [empty(none)]; };
+
 boot('wallet', [
-  {title: 'Balance', sub: 'Your wallet and its history.', render: async () => {
-    const [w, rows] = await Promise.all([api('wallet', 'GET', '/api/v1/wallet'), api('wallet', 'GET', '/api/v1/wallet/history')]);
-    const me = 'user:' + store.user.id;
-    return [h('div', {class: 'balance'}, 'Available balance', h('b', {}, kes(w.balance))),
-      ...(rows.length ? rows.map(r => { const d = (r.lines || []).filter(l => l.account === me).reduce((s, l) => s + l.delta, 0);
-        return h('div', {class: 'card'}, h('span', {class: 'pill'}, r.type), ' ', h('b', {}, (d > 0 ? '+' : '') + kes(d)), h('div', {class: 'muted'}, r.at ? new Date(r.at).toLocaleString() : '')); }) : [empty('No transactions yet.')])];
+  {title: 'Balance', sub: 'Your wallet. The first visit opens it. Every balance is in US dollars.', render: async () => {
+    const w = data(await api('wallet', 'GET', '/api/v1/wallet'));
+    return [h('div', {class: 'balance'}, 'Available balance', h('b', {}, money(w.balance, w.currency))),
+      h('div', {class: 'card'}, h('div', {}, 'Account number: ' + w.accountNumber),
+        h('div', {class: 'muted'}, w.frozen || w.isFrozen ? 'This wallet is frozen.' : 'Active'),
+        h('div', {class: 'muted'}, 'M-Pesa: ' + (w.mpesaPhoneNumber || 'not linked') + '   PayPal: ' + (w.paypalEmail || 'not linked') + '   Card: ' + (w.hasSavedCard ? w.cardBrand + ' ' + w.cardLast4 : 'none')))];
   }},
-  {title: 'Deposit', sub: 'M-Pesa STK Push. Needs the MPESA values in .env.', render: () => [
-    form('Deposit with M-Pesa', [{name: 'phone', label: 'Phone', hint: '254712345678'}, {name: 'shillings', label: 'Amount in KES (whole shillings)', type: 'number'}], 'Send STK push', async v => {
-      const d = await api('wallet', 'POST', '/api/v1/wallet/deposits/mpesa', {phone: v.phone, shillings: parseInt(v.shillings, 10)});
-      depositId = d.id; toast('Enter your PIN on the phone, then check the deposit'); refresh();
-    }),
-    form('Check a deposit', [{name: 'id', label: 'Deposit ID', value: depositId}], 'Check', async v => {
-      const d = await api('wallet', 'GET', `/api/v1/wallet/deposits/${encodeURIComponent(v.id)}`); toast('Deposit is ' + d.status);
-    })]},
-  {title: 'Test money', sub: 'Local only. Works while WALLET_DEV_TOPUP=true.', render: () =>
-    form('Add test money', [{name: 'amount', label: 'Amount in KES', type: 'number', value: '100000'}], 'Add', async v => {
-      await api('wallet', 'POST', '/api/v1/wallet/dev/topup', {amount: cents(v.amount), key: uid()}); show(0);
+  {title: 'Deposit', sub: 'Pay in with M-Pesa, card, PayPal, Flutterwave or crypto. Each needs its keys in .env.', render: () =>
+    form('Deposit', [{name: 'provider', label: 'Provider', hint: PROVIDERS.join(', '), value: 'STRIPE'}, {name: 'amount', label: 'Amount (KES for M-Pesa, USD for the others)', type: 'number', value: '10'},
+      {name: 'phoneNumber', label: 'Phone (M-Pesa only)', hint: '254712345678'}], 'Start deposit', async v => {
+      const provider = v.provider.trim().toUpperCase();
+      const body = {provider, amount: parseFloat(v.amount), currency: provider === 'MPESA' ? 'KES' : 'USD'};
+      if (v.phoneNumber) body.phoneNumber = v.phoneNumber.trim();
+      const [slot, key] = keyFor(body);
+      const r = data(await api('wallet', 'POST', '/api/v1/wallet/deposit', body, {'Idempotency-Key': key}));
+      keys.delete(slot); toast(r && r.message ? r.message : 'Deposit started'); show(2);
     })},
-  {title: 'Withdraw', sub: 'The money is held until an admin records the payout.', render: () =>
-    form('Withdraw to M-Pesa', [{name: 'phone', label: 'Phone', hint: '254712345678'}, {name: 'amount', label: 'Amount in KES', type: 'number'}], 'Request withdrawal', async v => {
-      const body = {phone: v.phone, amount: cents(v.amount)}, slot = JSON.stringify(body);
-      if (!keys.has(slot)) keys.set(slot, uid());
-      await confirmed(h => api('wallet', 'POST', '/api/v1/wallet/withdrawals', body, {'Idempotency-Key': keys.get(slot), ...h}));
-      keys.delete(slot); toast('Withdrawal requested'); show(0);
+  {title: 'Deposits', sub: 'Everything you have paid in.', render: () => history('/api/v1/deposits/history', 'No deposits yet.')},
+  {title: 'Withdraw', sub: 'Pay out to M-Pesa, PayPal, a bank, mobile money or a crypto address.', render: () =>
+    form('Withdraw', [{name: 'provider', label: 'Provider', hint: PROVIDERS.join(', '), value: 'PAYPAL'}, {name: 'amount', label: 'Amount in USD', type: 'number'},
+      {name: 'destination', label: 'Destination (phone, email or address)'}], 'Request withdrawal', async v => {
+      const body = {provider: v.provider.trim().toUpperCase(), amount: parseFloat(v.amount), currency: 'USD'};
+      if (v.destination) body.destination = v.destination.trim();
+      const [slot, key] = keyFor(body);
+      await confirmed(h => api('wallet', 'POST', '/api/v1/disbursements', body, {'Idempotency-Key': key, ...h}));
+      keys.delete(slot); toast('Withdrawal requested'); show(4);
     })},
-  {title: 'Withdrawals', admin: true, roles: ['FINANCE'], sub: 'Pay on M-Pesa first, then record the receipt here.', render: async () => {
-    const rows = await api('wallet', 'GET', '/api/v1/admin/withdrawals');
-    if (!rows.length) return empty('Nothing waiting.');
-    return rows.map(w => { const base = `/api/v1/admin/withdrawals/${encodeURIComponent(w.id)}`;
-      return h('div', {class: 'card'}, h('h3', {}, `${kes(w.amount)} to ${w.phone}`), h('span', {class: 'pill'}, w.status),
-        form('Record payment', [{name: 'receipt', label: 'M-Pesa receipt number'}], 'Mark as paid', async v => { await api('wallet', 'POST', base + '/paid', v); refresh(); }),
-        btn('Return to wallet', async () => { await api('wallet', 'POST', base + '/failed', {}); refresh(); }, 'red')); });
+  {title: 'Withdrawals', sub: 'Everything you have paid out.', render: () => history('/api/v1/disbursements/history', 'No withdrawals yet.')},
+  {title: 'Send money', sub: 'Move USD to another wallet by the owner\'s email.', render: () =>
+    form('Transfer', [{name: 'to', label: 'Recipient email'}, {name: 'amount', label: 'Amount in USD', type: 'number'}, {name: 'description', label: 'Note'}], 'Send', async v => {
+      const body = {recipientAccountNumber: v.to.trim(), amount: parseFloat(v.amount), description: v.description || undefined};
+      await confirmed(h => api('wallet', 'POST', '/api/v1/wallet/transfer', body, h));
+      toast('Sent'); show(0);
+    })},
+  {title: 'History', sub: 'Every movement on your wallet.', render: () => history('/api/v1/transactions/history', 'Nothing yet.')},
+  {title: 'Finance summary', admin: true, roles: ['FINANCE'], sub: 'Totals across every wallet.', render: async () => {
+    const s = data(await api('wallet', 'GET', '/api/v1/admin/finance/reports/summary'));
+    return [h('div', {class: 'card'}, h('pre', {}, JSON.stringify(s, null, 2)))];
+  }},
+  {title: 'Gateway balances', admin: true, roles: ['FINANCE'], sub: 'What each provider holds for the company.', render: async () => {
+    const s = data(await api('wallet', 'GET', '/api/v1/admin/gateway-balances/saved'));
+    return Array.isArray(s) && s.length ? s.map(r => h('div', {class: 'card'}, h('pre', {}, JSON.stringify(r, null, 2)))) : [empty('No balances saved yet.')];
+  }},
+  {title: 'To reconcile', admin: true, roles: ['FINANCE'], sub: 'Payments waiting for a staff decision.', render: async () => {
+    const s = data(await api('wallet', 'GET', '/api/v1/admin/reconciliation/pending'));
+    return h('div', {class: 'card'}, h('pre', {}, JSON.stringify(s, null, 2)));
   }},
   {title: 'Creditor payouts', admin: true, roles: ['FINANCE'], sub: 'Record money paid to the creditor of a debt campaign.', render: () =>
-    form('Record a creditor payout', [{name: 'campaignId', label: 'Campaign ID'}, {name: 'reference', label: 'Payment reference'}, {name: 'amount', label: 'Amount in KES', type: 'number'}], 'Record', async v => {
-      const r = await api('wallet', 'POST', `/api/v1/admin/creditor-payouts/${encodeURIComponent(v.campaignId)}`, {reference: v.reference, amount: cents(v.amount)}); toast('Still owed from escrow: ' + kes(r.remaining));
+    form('Record a creditor payout', [{name: 'campaignId', label: 'Campaign ID'}, {name: 'reference', label: 'Payment reference'}, {name: 'amount', label: 'Amount in USD', type: 'number'}], 'Record', async v => {
+      const r = await api('wallet', 'POST', `/api/v1/admin/creditor-payouts/${encodeURIComponent(v.campaignId)}`, {reference: v.reference, amount: Math.round(parseFloat(v.amount) * 100)});
+      toast('Still held for the creditor: ' + usd(r.remaining / 100));
     })},
 ]);

@@ -1,36 +1,65 @@
 package com.brightforth.wallet.config;
 
+import com.brightforth.wallet.clients.AuthServiceClient;
+import com.brightforth.wallet.models.dto.ApiResponse;
 import com.brightforth.wallet.security.Revoked;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
+import com.brightforth.wallet.security.TokenFilter;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.List;
 import java.security.PublicKey;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * Who may call what. People sign in with the token the auth service signed (RS256), other Brightforth services with the
+ * shared service key, and the payment providers reach only their own callback addresses.
+ */
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
+    /** Every address a provider calls. They carry no token, so each one checks its own signature or secret. */
+    private static final String[] CALLBACKS = {
+            "/payments/stk-callback", "/payments/c2b-validation", "/payments/c2b-confirmation",
+            "/payments/mpesa/b2c/result", "/payments/mpesa/b2c/timeout",
+            "/payments/mpesa/b2b/result", "/payments/mpesa/b2b/timeout", "/payments/mpesa/b2b/express-checkout/result",
+            "/payments/mpesa/balance/result", "/payments/mpesa/balance/timeout",
+            "/payments/mpesa/transactionstatus/result", "/payments/mpesa/transactionstatus/timeout",
+            "/payments/mpesa/reversal/result", "/payments/mpesa/reversal/timeout",
+            "/payments/mpesa/b2pochi/result", "/payments/mpesa/b2pochi/timeout",
+            "/payments/mpesa/pull/callback",
+            "/payments/stripe/webhook", "/payments/stripe/connect/webhook",
+            "/payments/paypal/webhook", "/payments/flutterwave/webhook", "/payments/nowpayments/webhook"
+    };
+
+    private final JsonMapper json;
+
+    @Value("${frontend.url:http://localhost:2000}")
+    private String frontendUrl;
+
+    @Value("${cors.allowed-origin-patterns:}")
+    private List<String> extraOrigins;
+
+    public SecurityConfig(JsonMapper json) {
+        this.json = json;
+    }
 
     @Bean
     UserDetailsService noGeneratedUser() {
@@ -38,80 +67,62 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain chain(HttpSecurity http,
-                              @Value("${jwt.public-key}") String publicKey,
-                              @Value("${internal.api-key}") String internalKey,
-                              @Value("${AUTH_SERVICE_URL:http://localhost:9101}") String authUrl,
-                              @Value("${app.allowed-origins}") List<String> origins) throws Exception {
+    AccessDeniedHandler accessDeniedHandler() {
+        return (request, response, denied) -> {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.getWriter().write(json.writeValueAsString(ApiResponse.error("You do not have permission to access this resource.")));
+        };
+    }
+
+    @Bean
+    AuthenticationEntryPoint authenticationEntryPoint() {
+        return (request, response, failure) -> {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.getWriter().write(json.writeValueAsString(ApiResponse.error("Authentication is required to access this resource.")));
+        };
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                            AuthServiceClient auth,
+                                            @Value("${jwt.public-key}") String publicKey,
+                                            @Value("${internal.api-key}") String internalKey,
+                                            @Value("${auth.service.url}") String authUrl) throws Exception {
         if (internalKey.length() < 32) throw new IllegalStateException("INTERNAL_API_KEY must be at least 32 characters");
         PublicKey key = JwtKeys.publicKey(publicKey);
         Revoked.start(authUrl, internalKey);
-        CorsConfiguration cors = new CorsConfiguration();
-        cors.setAllowedOriginPatterns(origins);
-        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Confirm-Token"));
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", cors);
-        http.csrf(c -> c.disable())
-            .cors(c -> c.configurationSource(source))
-            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        http
+            .cors(c -> c.configurationSource(corsConfigurationSource()))
+            .csrf(c -> c.disable())
+            .exceptionHandling(e -> e.accessDeniedHandler(accessDeniedHandler()).authenticationEntryPoint(authenticationEntryPoint()))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/console", "/console/", "/console/*").permitAll()
-                .requestMatchers("/health", "/error", "/webhooks/**").permitAll()
-                .requestMatchers("/internal/**").hasRole("INTERNAL")
-                .requestMatchers("/api/v1/admin/withdrawals/**", "/api/v1/admin/creditor-payouts/**", "/api/v1/admin/mpesa/**",
-                        "/api/v1/admin/c2b/**", "/api/v1/admin/ledger/**").hasAnyRole("FINANCE", "ADMIN")
-                .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                .anyRequest().hasAnyRole("USER", "SPONSOR", "MODERATOR", "COMPLIANCE", "FINANCE", "ADMIN"))
-            .exceptionHandling(e -> e
-                .authenticationEntryPoint((req, res, ex) -> res.sendError(401))
-                .accessDeniedHandler((req, res, ex) -> res.sendError(403)))
-            .addFilterBefore(new AuthFilter(key, internalKey), UsernamePasswordAuthenticationFilter.class);
+                .requestMatchers("/health", "/error", "/pay/**", "/console", "/console/", "/console/**", "/payments/stripe/config").permitAll()
+                .requestMatchers(CALLBACKS).permitAll()
+                .requestMatchers("/internal/**").hasRole("INTERNAL_SERVICE")
+                .requestMatchers("/api/v1/admin/**", "/payments/mpesa/c2b/**").hasAnyRole("ADMIN", "FINANCE")
+                .anyRequest().authenticated())
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .addFilterBefore(new TokenFilter(key, internalKey, auth, json), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 
-    public static final class AuthFilter extends OncePerRequestFilter {
-        private final PublicKey key;
-        private final byte[] internalKey;
-
-        public AuthFilter(PublicKey key, String internalKey) {
-            this.key = key;
-            this.internalKey = internalKey.getBytes(StandardCharsets.UTF_8);
-        }
-
-        @Override
-        protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain next)
-                throws ServletException, IOException {
-            String given = req.getHeader("X-Internal-Api-Key");
-            String header = req.getHeader("Authorization");
-            if (req.getRequestURI().startsWith("/internal/")) {
-                if (given != null && MessageDigest.isEqual(internalKey, given.getBytes(StandardCharsets.UTF_8))) {
-                    set("internal", "INTERNAL");
-                }
-            } else if (header != null && header.startsWith("Bearer ")) {
-                try {
-                    Claims c = Jwts.parser().verifyWith(key).build().parseSignedClaims(header.substring(7)).getPayload();
-                    if (Boolean.TRUE.equals(c.get("unactivated", Boolean.class)) && "POST".equals(req.getMethod())
-                            && req.getRequestURI().matches("/api/v1/wallet/withdrawals")) {
-                        res.setStatus(403);
-                        res.setContentType("application/json");
-                        res.getWriter().write("{\"message\":\"Activate your account first. Open the link we emailed you, or ask for a new one from your Profile\"}");
-                        return;
-                    }
-                    String role = c.get("role", String.class);
-                    if (role != null && java.util.List.of("USER", "SPONSOR", "MODERATOR", "COMPLIANCE", "FINANCE", "ADMIN").contains(role)
-                            && !Revoked.is(c.get("sid", String.class))) set(c.getSubject(), role);
-                } catch (RuntimeException ignored) {
-                    SecurityContextHolder.clearContext();
-                }
-            }
-            next.doFilter(req, res);
-        }
-
-        private void set(String who, String role) {
-            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                    who, null, List.of(new SimpleGrantedAuthority("ROLE_" + role))));
-        }
+    @Bean
+    CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration configuration = new CorsConfiguration();
+        List<String> origins = new ArrayList<>();
+        origins.add(frontendUrl);
+        origins.addAll(List.of("http://localhost:*", "http://127.0.0.1:*", "https://localhost:*"));
+        extraOrigins.stream().filter(o -> !o.isBlank()).forEach(origins::add);
+        configuration.setAllowedOriginPatterns(origins);
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Confirm-Token"));
+        configuration.setExposedHeaders(List.of("Content-Disposition"));
+        configuration.setMaxAge(3600L);
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
     }
 }

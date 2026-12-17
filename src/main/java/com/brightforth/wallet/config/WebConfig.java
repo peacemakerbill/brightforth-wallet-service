@@ -1,38 +1,37 @@
 package com.brightforth.wallet.config;
 
-import java.util.Map;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.server.ResponseStatusException;
+import com.brightforth.wallet.utils.RateLimiterInterceptor;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-@RestControllerAdvice
-@RestController
-public class WebConfig {
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
 
-    @GetMapping("/health")
-    public Map<String, String> health() {
-        return Map.of("status", "UP", "service", "brightforth-wallet-service");
+    private final RateLimiterInterceptor rateLimiterInterceptor;
+
+    public WebConfig(RateLimiterInterceptor rateLimiterInterceptor) {
+        this.rateLimiterInterceptor = rateLimiterInterceptor;
     }
 
-    @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Map<String, String>> status(ResponseStatusException e) {
-        return ResponseEntity.status(e.getStatusCode()).body(Map.of("message", String.valueOf(e.getReason())));
-    }
-
-    @ExceptionHandler(DuplicateKeyException.class)
-    public ResponseEntity<Map<String, String>> duplicate(DuplicateKeyException e) {
-        return ResponseEntity.status(409).body(Map.of("message", "That already exists"));
-    }
-
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, String>> invalid(MethodArgumentNotValidException e) {
-        var f = e.getBindingResult().getFieldError();
-        return ResponseEntity.badRequest().body(Map.of("message",
-                f == null ? "Invalid request" : f.getField() + " " + f.getDefaultMessage()));
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(rateLimiterInterceptor)
+                .addPathPatterns("/**")
+                .excludePathPatterns(
+                    "/health",
+                    // Provider callbacks come from Safaricom, Stripe, PayPal, Flutterwave and NOWPayments, not from users.
+                    // The M-Pesa paths with no "mpesa" in them are deliberate: Safaricom's sandbox refuses callback
+                    // addresses that contain that word (400.002.02 "Invalid CallBackURL").
+                    "/payments/stk-callback",
+                    "/payments/c2b-validation",
+                    "/payments/c2b-confirmation",
+                    "/payments/mpesa/**",
+                    "/payments/stripe/webhook",
+                    "/payments/stripe/connect/webhook",
+                    "/payments/paypal/webhook",
+                    "/payments/flutterwave/webhook",
+                    "/payments/nowpayments/webhook"
+                );
     }
 }
