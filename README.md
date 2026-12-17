@@ -183,3 +183,4 @@ The `Dockerfile` builds a runnable image. Examples for Fly.io, Render, Railway a
 | A provider answers 400 on deposit | That provider's keys or callback address are missing. Check `.env` and `PUBLIC_URL` |
 | Rates fail | The wallet could not reach Frankfurter. Check the network, or set `EXCHANGE_RATE_BASE_URL` |
 | Transactions fail with a transaction error | MongoDB is not a replica set |
+| You need to see what a provider sent to a callback | Set `logging.level.com.brightforth.wallet.filter.CallbackRequestLoggingFilter=DEBUG`. The body is logged with secrets, emails and long numbers masked, and cut short. The logs never hold raw provider replies |

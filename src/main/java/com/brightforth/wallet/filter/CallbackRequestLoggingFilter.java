@@ -1,5 +1,6 @@
 package com.brightforth.wallet.filter;
 
+import com.brightforth.wallet.utils.LogSafe;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,8 +18,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * Logs the raw request body for every payment-provider callback endpoint,
- * BEFORE Jackson attempts to deserialize it into a DTO.
+ * Logs every payment-provider callback endpoint, BEFORE Jackson attempts to
+ * deserialize the body into a DTO: its path, the status it was answered with and
+ * its size. The body itself is logged when DEBUG is switched on for this class,
+ * with secrets, emails and long numbers masked and long text cut short. A body
+ * that cannot be read is logged the same way by PaymentCallbackExceptionHandler.
  *
  * Added after an incident where B2C/B2Pochi ResultURL callbacks were
  * confirmed (via the zrok tunnel logs) to be reaching this service, but
@@ -81,9 +85,11 @@ public class CallbackRequestLoggingFilter extends OncePerRequestFilter {
             filterChain.doFilter(wrappedRequest, response);
         } finally {
             byte[] body = wrappedRequest.getContentAsByteArray();
-            String rawBody = body.length > 0 ? new String(body, StandardCharsets.UTF_8) : "<empty>";
-            log.info("Callback raw body: path={} status={} body={}",
-                    request.getServletPath(), response.getStatus(), rawBody);
+            log.info("Callback received: path={} status={} bytes={}", request.getServletPath(), response.getStatus(), body.length);
+            if (body.length > 0 && log.isDebugEnabled()) {
+                log.debug("Callback body: path={} body={}", request.getServletPath(),
+                        LogSafe.body(new String(body, StandardCharsets.UTF_8)));
+            }
         }
     }
 }

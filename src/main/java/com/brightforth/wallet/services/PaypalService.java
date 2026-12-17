@@ -3,6 +3,7 @@ package com.brightforth.wallet.services;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import com.brightforth.wallet.exceptions.PaypalCaptureException;
+import com.brightforth.wallet.utils.LogSafe;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -289,7 +290,7 @@ public class PaypalService {
             String payerEmail = paypalSource.path("email_address").asString(null);
 
             log.info("PayPal Order captured: orderId={} captureId={} vaultId={} vaultStatus={}",
-                    orderId, captureId, vaultId, vaultStatus);
+                    orderId, captureId, LogSafe.id(vaultId), vaultStatus);
             return new CaptureResult(captureId, vaultId, customerId, payerEmail, vaultStatus);
         } catch (PaypalCaptureException e) {
             throw e;
@@ -494,7 +495,7 @@ public class PaypalService {
                 }
 
                 log.info("PayPal setup token created: id={} userId={} paypalCustomerId={}",
-                        setupTokenId, customerId, paypalCustomerId);
+                        LogSafe.id(setupTokenId), customerId, paypalCustomerId);
                 return new SetupTokenResult(setupTokenId, approveUrl);
             }
         } catch (Exception e) {
@@ -574,7 +575,7 @@ public class PaypalService {
                 }
 
                 log.info("PayPal payment token created: vaultId={} customerId={} email={}",
-                        vaultId, customerId, payerEmail);
+                        LogSafe.id(vaultId), customerId, LogSafe.email(payerEmail));
                 return new LinkAccountResult(vaultId, customerId, payerEmail);
             }
         } catch (Exception e) {
@@ -680,7 +681,7 @@ public class PaypalService {
             JsonNode node = objectMapper.readTree(responseBody);
 
             if (!response.isSuccessful()) {
-                log.warn("PayPal getBalance failed: status={} body={}", response.code(), responseBody);
+                log.warn("PayPal getBalance failed: status={} body={}", response.code(), LogSafe.body(responseBody));
                 return new BalanceResult(false, List.of(),
                         "PayPal getBalance failed (" + response.code() + "): " + responseBody);
             }
@@ -754,7 +755,7 @@ public class PaypalService {
                 String responseBody = response.body().string();
 
                 if (!response.isSuccessful()) {
-                    log.error("PayPal webhook verification call failed ({}): {}", response.code(), responseBody);
+                    log.error("PayPal webhook verification call failed ({}): {}", response.code(), LogSafe.body(responseBody));
                     return false;
                 }
 

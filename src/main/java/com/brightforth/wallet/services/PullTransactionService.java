@@ -9,6 +9,7 @@ import com.brightforth.wallet.models.enums.DepositStatus;
 import com.brightforth.wallet.repositories.DepositRepository;
 import com.brightforth.wallet.repositories.TransactionRepository;
 import com.brightforth.wallet.repositories.WalletRepository;
+import com.brightforth.wallet.utils.LogSafe;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -118,12 +119,13 @@ public class PullTransactionService {
      * CallBackURL. Safaricom's docs don't specify this payload's shape -
      * only the Query response shape is documented - so this reuses the same
      * parser and reconciliation logic on the assumption the shape matches.
-     * Logs the raw payload regardless so nothing is silently lost if the
-     * assumption turns out wrong.
+     * Logs the payload (masked and cut short) when it cannot be handled, so nothing
+     * is silently lost if the assumption turns out wrong.
      */
     @Transactional
     public void handleCallback(String rawPayload) {
-        log.info("Pull Transactions callback received (raw): {}", rawPayload);
+        log.info("Pull Transactions callback received: {} characters", rawPayload == null ? 0 : rawPayload.length());
+        log.debug("Pull Transactions callback payload: {}", LogSafe.body(rawPayload));
         try {
             PullTransactionResponse parsed = mpesaService.parsePullTransactionsResponse(rawPayload);
             List<PullTransactionRecord> records = parsed.getTransactions() != null ? parsed.getTransactions() : List.of();
@@ -150,7 +152,7 @@ public class PullTransactionService {
             log.info("Pull Transactions callback reconciled: recovered={} duplicates={} unmatched={}",
                     recovered, duplicates, unmatched);
         } catch (Exception e) {
-            log.error("Failed to parse/reconcile Pull Transactions callback payload - raw payload logged above", e);
+            log.error("Failed to parse/reconcile Pull Transactions callback payload: {}", LogSafe.body(rawPayload), e);
         }
     }
 

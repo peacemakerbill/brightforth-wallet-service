@@ -14,6 +14,7 @@ import com.brightforth.wallet.exceptions.WalletNotFoundException;
 import com.brightforth.wallet.repositories.DepositRepository;
 import com.brightforth.wallet.repositories.TransactionRepository;
 import com.brightforth.wallet.repositories.WalletRepository;
+import com.brightforth.wallet.utils.LogSafe;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
@@ -136,7 +137,7 @@ public class MpesaC2BService {
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try (Response response = http.newCall(request).execute()) {
                 String respBody = response.body().string();
-                log.info("C2B URL registration response (attempt {}/{}): {}", attempt, maxAttempts, respBody);
+                log.info("C2B URL registration response (attempt {}/{}): {}", attempt, maxAttempts, LogSafe.body(respBody));
                 return parseRegisterUrlsResponse(respBody);
             } catch (SocketTimeoutException e) {
                 lastTimeout = e;
@@ -225,7 +226,7 @@ public class MpesaC2BService {
         if (!success) {
             String desc = !description.isBlank() ? description : "Unknown failure";
             log.warn("C2B URL registration not accepted: responseCode={} description={} raw={}",
-                    responseCode, desc, respBody);
+                    responseCode, desc, LogSafe.body(respBody));
             throw new RuntimeException(
                     "C2B URL registration was not accepted (ResponseCode=" + responseCode + "): " + desc);
         }
@@ -310,7 +311,7 @@ public class MpesaC2BService {
 
         try (Response response = http.newCall(request).execute()) {
             String respBody = response.body().string();
-            log.info("C2B simulate response: {}", respBody);
+            log.info("C2B simulate response: {}", LogSafe.body(respBody));
             return parseSimulateResponse(respBody);
         } catch (RuntimeException e) {
             throw e;

@@ -780,7 +780,7 @@ public class PaymentCallbackController {
 				log.info("NOWPayments payout webhook received (verified): payoutId={} status={}", payoutId, status);
 
 				if (payoutId == null || payoutId.isBlank()) {
-					log.warn("NOWPayments payout webhook missing an identifiable payout id field - cannot reconcile. Raw body logged separately via CallbackRequestLoggingFilter - inspect it to find the real field name.");
+					log.warn("NOWPayments payout webhook missing an identifiable payout id field - cannot reconcile. Switch on DEBUG for CallbackRequestLoggingFilter to see the body (secrets masked) and find the real field name.");
 				} else if ("FINISHED".equalsIgnoreCase(status)) {
 					nowPaymentsDisbursementService.completeNowPaymentsDisbursement(payoutId, true, null);
 				} else if ("FAILED".equalsIgnoreCase(status) || "REJECTED".equalsIgnoreCase(status)

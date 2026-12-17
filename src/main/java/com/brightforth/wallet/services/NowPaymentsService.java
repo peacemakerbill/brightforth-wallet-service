@@ -4,6 +4,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import com.brightforth.wallet.config.NowPaymentsConfig;
+import com.brightforth.wallet.utils.LogSafe;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.MediaType;
@@ -116,7 +117,7 @@ public class NowPaymentsService {
             try (Response response = httpClient.newCall(request).execute()) {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful()) {
-                    log.warn("NOWPayments createPayment failed: status={} body={}", response.code(), responseBody);
+                    log.warn("NOWPayments createPayment failed: status={} body={}", response.code(), LogSafe.body(responseBody));
                     return new CreatePaymentResult(false, null, null, null, null, null,
                             "NOWPayments createPayment failed (" + response.code() + "): " + responseBody);
                 }
@@ -152,7 +153,7 @@ public class NowPaymentsService {
             try (Response response = httpClient.newCall(request).execute()) {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful()) {
-                    log.warn("NOWPayments getPaymentStatus failed: status={} body={}", response.code(), responseBody);
+                    log.warn("NOWPayments getPaymentStatus failed: status={} body={}", response.code(), LogSafe.body(responseBody));
                     return new PaymentStatusResult(false, null, null,
                             "NOWPayments getPaymentStatus failed (" + response.code() + "): " + responseBody);
                 }
@@ -197,7 +198,7 @@ public class NowPaymentsService {
             try (Response response = httpClient.newCall(request).execute()) {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful()) {
-                    log.warn("NOWPayments getEstimatedAmount failed: status={} body={}", response.code(), responseBody);
+                    log.warn("NOWPayments getEstimatedAmount failed: status={} body={}", response.code(), LogSafe.body(responseBody));
                     return new EstimateResult(false, null,
                             "NOWPayments getEstimatedAmount failed (" + response.code() + "): " + responseBody);
                 }
@@ -302,7 +303,7 @@ public class NowPaymentsService {
             try (Response response = httpClient.newCall(request).execute()) {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful()) {
-                    log.warn("NOWPayments createPayout failed: status={} body={}", response.code(), responseBody);
+                    log.warn("NOWPayments createPayout failed: status={} body={}", response.code(), LogSafe.body(responseBody));
                     return new CreatePayoutResult(false, null, null,
                             "NOWPayments createPayout failed (" + response.code() + "): " + responseBody);
                 }
@@ -356,7 +357,7 @@ public class NowPaymentsService {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful()) {
                     log.warn("NOWPayments verifyPayout failed: payoutId={} status={} body={}",
-                            payoutId, response.code(), responseBody);
+                            payoutId, response.code(), LogSafe.body(responseBody));
                     return false;
                 }
                 log.info("NOWPayments payout verified: payoutId={}", payoutId);
@@ -384,7 +385,7 @@ public class NowPaymentsService {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful()) {
                     log.warn("NOWPayments getPayoutStatus failed: payoutId={} status={} body={}",
-                            payoutId, response.code(), responseBody);
+                            payoutId, response.code(), LogSafe.body(responseBody));
                     return new PayoutStatusResult(false, null,
                             "NOWPayments getPayoutStatus failed (" + response.code() + "): " + responseBody);
                 }
@@ -496,7 +497,7 @@ public class NowPaymentsService {
                 if (!response.isSuccessful()) {
                     boolean addressRefused = response.code() == 403 && responseBody.contains("Invalid IP");
                     if (!addressRefused) {
-                        log.warn("NOWPayments getBalance failed: status={} body={}", response.code(), responseBody);
+                        log.warn("NOWPayments getBalance failed: status={} body={}", response.code(), LogSafe.body(responseBody));
                     }
                     if (addressRefused) {
                         java.util.regex.Matcher m = java.util.regex.Pattern
@@ -514,7 +515,7 @@ public class NowPaymentsService {
                             "NOWPayments getBalance failed (" + response.code() + "): " + responseBody);
                 }
 
-                log.info("NOWPayments balance response (shape unconfirmed - see javadoc): {}", responseBody);
+                log.info("NOWPayments balance response (shape unconfirmed - see javadoc): {}", LogSafe.body(responseBody));
                 JsonNode node = objectMapper.readTree(responseBody);
                 java.util.List<CurrencyBalanceEntry> result = new java.util.ArrayList<>();
 

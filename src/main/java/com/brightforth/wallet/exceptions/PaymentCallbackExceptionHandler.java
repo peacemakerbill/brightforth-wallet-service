@@ -2,12 +2,17 @@ package com.brightforth.wallet.exceptions;
 
 import com.brightforth.wallet.controllers.MpesaC2BCallbackController;
 import com.brightforth.wallet.controllers.PaymentCallbackController;
+import com.brightforth.wallet.utils.LogSafe;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.util.ContentCachingRequestWrapper;
+import org.springframework.web.util.WebUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
@@ -27,16 +32,16 @@ import java.util.Map;
  * the actual DTO fix (ignoreUnknown) - this handler is the safety net for
  * if/when the payload shape drifts again in the future.
  *
- * See CallbackRequestLoggingFilter for how the raw offending body is
- * logged even when this fires.
+ * The offending body is logged here, with secrets and emails masked and long
+ * text cut short, so a payload that cannot be read is never silent.
  */
 @Slf4j
 @RestControllerAdvice(assignableTypes = {PaymentCallbackController.class, MpesaC2BCallbackController.class})
 public class PaymentCallbackExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Map<String, String>> handleUnreadableCallbackBody(HttpMessageNotReadableException ex) {
-        log.error("Callback body failed to deserialize - see CallbackRequestLoggingFilter's raw body log line above", ex);
+    public ResponseEntity<Map<String, String>> handleUnreadableCallbackBody(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        log.error("Callback body failed to deserialize: path={} body={}", request.getServletPath(), cachedBody(request), ex);
 
         // Always ACK 200 to the provider - same pattern already used by
         // MpesaC2BCallbackController.confirm and the PayPal webhook handler:
@@ -45,5 +50,12 @@ public class PaymentCallbackExceptionHandler {
                 "ResultCode", "0",
                 "ResultDesc", "Accepted"
         ));
+    }
+
+    /** What the filter cached of the request body, masked and cut short for the log. */
+    private static String cachedBody(HttpServletRequest request) {
+        ContentCachingRequestWrapper cached = WebUtils.getNativeRequest(request, ContentCachingRequestWrapper.class);
+        if (cached == null || cached.getContentAsByteArray().length == 0) return "<not available>";
+        return LogSafe.body(new String(cached.getContentAsByteArray(), StandardCharsets.UTF_8));
     }
 }

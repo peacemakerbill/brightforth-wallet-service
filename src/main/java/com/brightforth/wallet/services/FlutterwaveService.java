@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import com.brightforth.wallet.config.FlutterwaveConfig;
 import com.brightforth.wallet.exceptions.FlutterwaveTransferException;
+import com.brightforth.wallet.utils.LogSafe;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.FormBody;
@@ -196,7 +197,7 @@ public class FlutterwaveService {
             // the true dedup unit: a retried deposit with the same reference
             // must return the original charge, not create a second one.
             String chargeResponse = post("/charges", chargeBody, reference);
-            log.info("Flutterwave charge response: reference={} body={}", reference, chargeResponse);
+            log.info("Flutterwave charge response: reference={} body={}", reference, LogSafe.body(chargeResponse));
             JsonNode chargeNode = objectMapper.readTree(chargeResponse);
 
             String envelopeStatus = chargeNode.path("status").asString("");
@@ -285,7 +286,7 @@ public class FlutterwaveService {
     public VerifyResult verifyChargeById(String chargeId) {
         try {
             String responseBody = get("/charges/" + chargeId);
-            log.info("Flutterwave verify charge: chargeId={} response={}", chargeId, responseBody);
+            log.info("Flutterwave verify charge: chargeId={} response={}", chargeId, LogSafe.body(responseBody));
             JsonNode node = objectMapper.readTree(responseBody);
 
             if (!"success".equals(node.path("status").asString(""))) {
@@ -392,7 +393,7 @@ public class FlutterwaveService {
             body.put("payment_instruction", paymentInstruction);
 
             String responseBody = post("/direct-transfers", body, reference);
-            log.info("Flutterwave direct-transfer response: reference={} body={}", reference, responseBody);
+            log.info("Flutterwave direct-transfer response: reference={} body={}", reference, LogSafe.body(responseBody));
             JsonNode node = objectMapper.readTree(responseBody);
 
             String envelopeStatus = node.path("status").asString("");
@@ -496,7 +497,7 @@ public class FlutterwaveService {
             body.put("payment_instruction", paymentInstruction);
 
             String responseBody = post("/direct-transfers", body, reference);
-            log.info("Flutterwave bank-transfer response: reference={} body={}", reference, responseBody);
+            log.info("Flutterwave bank-transfer response: reference={} body={}", reference, LogSafe.body(responseBody));
             JsonNode node = objectMapper.readTree(responseBody);
 
             String envelopeStatus = node.path("status").asString("");
@@ -525,7 +526,7 @@ public class FlutterwaveService {
     public TransferResult getTransferStatus(String transferId) {
         try {
             String responseBody = get("/transfers/" + transferId);
-            log.info("Flutterwave transfer status: transferId={} response={}", transferId, responseBody);
+            log.info("Flutterwave transfer status: transferId={} response={}", transferId, LogSafe.body(responseBody));
             JsonNode node = objectMapper.readTree(responseBody);
 
             if (!"success".equals(node.path("status").asString(""))) {
@@ -608,7 +609,7 @@ public class FlutterwaveService {
     public BalanceResult getBalance() {
         try {
             String responseBody = get("/wallets/balances");
-            log.info("Flutterwave balance response: {}", responseBody);
+            log.info("Flutterwave balance response: {}", LogSafe.body(responseBody));
             JsonNode node = objectMapper.readTree(responseBody);
 
             if (!"success".equals(node.path("status").asString(""))) {

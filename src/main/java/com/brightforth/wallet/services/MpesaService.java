@@ -16,6 +16,7 @@ import com.brightforth.wallet.models.dto.PullTransactionResponse;
 import com.brightforth.wallet.models.dto.QueryOrgInfoRequest;
 import com.brightforth.wallet.models.dto.QueryOrgInfoResponse;
 import com.brightforth.wallet.models.dto.TransactionStatusRequest;
+import com.brightforth.wallet.utils.LogSafe;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.*;
@@ -82,7 +83,7 @@ public class MpesaService {
 
         try {
             String respBody = post(config.baseUrl() + "/mpesa/stkpush/v1/processrequest", token, body);
-            log.info("STK Push response: {}", respBody);
+            log.info("STK Push response: {}", LogSafe.body(respBody));
             JsonNode node = objectMapper.readTree(respBody);
 
             String errorCode = node.path("errorCode").asString(null);
@@ -102,7 +103,7 @@ public class MpesaService {
             boolean accepted = "0".equals(responseCode) && !checkoutId.isBlank();
             if (!accepted) {
                 log.warn("STK Push not accepted: responseCode={} responseDesc={} raw={}",
-                        responseCode, responseDesc, respBody);
+                        responseCode, responseDesc, LogSafe.body(respBody));
                 return new StkPushResult(false, null, merchantRequestId, responseDesc, customerMessage,
                         "Safaricom did not accept the STK push (ResponseCode=" + responseCode + "): " + responseDesc);
             }
@@ -142,7 +143,7 @@ public class MpesaService {
 
         try {
             String respBody = post(config.baseUrl() + "/mpesa/stkpushquery/v1/query", token, body);
-            log.info("STK Push query response: {}", respBody);
+            log.info("STK Push query response: {}", LogSafe.body(respBody));
             JsonNode node = objectMapper.readTree(respBody);
 
             String errorCode = node.path("errorCode").asString(null);
@@ -193,7 +194,7 @@ public class MpesaService {
 
         try {
             String respBody = post(config.baseUrl() + "/mpesa/b2c/v3/paymentrequest", token, body);
-            log.info("B2C response: {}", respBody);
+            log.info("B2C response: {}", LogSafe.body(respBody));
             JsonNode node = objectMapper.readTree(respBody);
 
             String errorCode = node.path("errorCode").asString(null);
@@ -246,7 +247,7 @@ public class MpesaService {
 
         try {
             String respBody = post(config.baseUrl() + "/mpesa/b2b/v1/paymentrequest", token, body);
-            log.info("B2B response: {}", respBody);
+            log.info("B2B response: {}", LogSafe.body(respBody));
             JsonNode node = objectMapper.readTree(respBody);
 
             // Same two-shapes issue as STK Push/B2C above - Safaricom's
@@ -293,7 +294,7 @@ public class MpesaService {
 
         try {
             String respBody = post(config.baseUrl() + "/mpesa/accountbalance/v1/query", token, body);
-            log.info("Account Balance response: {}", respBody);
+            log.info("Account Balance response: {}", LogSafe.body(respBody));
             return parseAsyncAck(respBody, "Account Balance");
         } catch (Exception e) {
             log.error("Account Balance query failed", e);
@@ -340,7 +341,7 @@ public class MpesaService {
 
         try {
             String respBody = post(config.baseUrl() + "/mpesa/transactionstatus/v1/query", token, body);
-            log.info("Transaction Status response: {}", respBody);
+            log.info("Transaction Status response: {}", LogSafe.body(respBody));
             return parseAsyncAck(respBody, "Transaction Status");
         } catch (Exception e) {
             log.error("Transaction Status query failed", e);
@@ -370,7 +371,7 @@ public class MpesaService {
 
         try {
             String respBody = post(config.baseUrl() + "/mpesa/reversal/v1/request", token, body);
-            log.info("Reversal response: {}", respBody);
+            log.info("Reversal response: {}", LogSafe.body(respBody));
             return parseAsyncAck(respBody, "Reversal");
         } catch (Exception e) {
             log.error("Reversal initiation failed", e);
@@ -409,7 +410,7 @@ public class MpesaService {
 
         try {
             String respBody = post(config.baseUrl() + "/mpesa/b2pochi/v1/paymentrequest", token, body);
-            log.info("B2Pochi response: {}", respBody);
+            log.info("B2Pochi response: {}", LogSafe.body(respBody));
             return parseAsyncAck(respBody, "B2Pochi");
         } catch (Exception e) {
             log.error("B2Pochi initiation failed", e);
@@ -431,7 +432,7 @@ public class MpesaService {
 
         try {
             String respBody = post(config.baseUrl() + "/pulltransactions/v1/register", token, body);
-            log.info("Pull Transactions registration response: {}", respBody);
+            log.info("Pull Transactions registration response: {}", LogSafe.body(respBody));
             JsonNode node = objectMapper.readTree(respBody);
 
             String status = firstNonBlank(node, "ResponseStatus", "Response Status");
@@ -461,7 +462,7 @@ public class MpesaService {
 
         try {
             String respBody = post(config.baseUrl() + "/pulltransactions/v1/query", token, body);
-            log.info("Pull Transactions query response: {}", respBody);
+            log.info("Pull Transactions query response: {}", LogSafe.body(respBody));
             return parsePullTransactionsResponse(respBody);
         } catch (Exception e) {
             log.error("Pull Transactions query failed", e);
@@ -509,7 +510,7 @@ public class MpesaService {
 
         try {
             String respBody = post(queryUrl, token, body);
-            log.info("Query Org Info response: {}", respBody);
+            log.info("Query Org Info response: {}", LogSafe.body(respBody));
             JsonNode node = objectMapper.readTree(respBody);
 
             String organizationName = node.path("OrganizationName").asString("");
@@ -624,7 +625,7 @@ public class MpesaService {
         String message        = node.path("ResponseDescription").asString(apiName + " request submitted");
 
         if (!accepted) {
-            log.warn("{} not accepted: responseDesc={} raw={}", apiName, message, respBody);
+            log.warn("{} not accepted: responseDesc={} raw={}", apiName, message, LogSafe.body(respBody));
         }
 
         return new MpesaAsyncResponse(accepted, message, conversationId, originatorId);

@@ -10,6 +10,7 @@ import com.brightforth.wallet.exceptions.PaypalCaptureException;
 import com.brightforth.wallet.exceptions.WalletNotFoundException;
 import com.brightforth.wallet.repositories.DepositRepository;
 import com.brightforth.wallet.repositories.WalletRepository;
+import com.brightforth.wallet.utils.LogSafe;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -116,7 +117,7 @@ public class PaypalDepositService {
         }
 
         PaypalService.SetupTokenResult result = paypalService.createSetupToken(userId);
-        log.info("PayPal setup token created for account linking: userId={} setupTokenId={}", userId, result.setupTokenId());
+        log.info("PayPal setup token created for account linking: userId={} setupTokenId={}", userId, LogSafe.id(result.setupTokenId()));
 
         wallet.setPendingPaypalSetupTokenId(result.setupTokenId());
         walletRepository.save(wallet);
@@ -137,7 +138,7 @@ public class PaypalDepositService {
 
         if (setupTokenId == null || !setupTokenId.equals(wallet.getPendingPaypalSetupTokenId())) {
             log.error("PayPal link confirm rejected - setupTokenId mismatch: walletId={} expected={} got={}",
-                    wallet.getId(), wallet.getPendingPaypalSetupTokenId(), setupTokenId);
+                    wallet.getId(), LogSafe.id(wallet.getPendingPaypalSetupTokenId()), LogSafe.id(setupTokenId));
             throw new IllegalArgumentException("This PayPal setup token does not belong to the authenticated user");
         }
 
@@ -150,7 +151,7 @@ public class PaypalDepositService {
         walletRepository.save(wallet);
 
         log.info("PayPal account linked: walletId={} vaultId={} customerId={} email={}",
-                wallet.getId(), result.vaultId(), result.customerId(), result.payerEmail());
+                wallet.getId(), LogSafe.id(result.vaultId()), result.customerId(), LogSafe.email(result.payerEmail()));
     }
 
     @Transactional
@@ -231,7 +232,7 @@ public class PaypalDepositService {
                 wallet.setPaypalConnectedEmail(captureResult.payerEmail());
             }
             log.info("PayPal account connected: walletId={} vaultId={} email={} status={}",
-                    wallet.getId(), captureResult.vaultId(), captureResult.payerEmail(), captureResult.vaultStatus());
+                    wallet.getId(), LogSafe.id(captureResult.vaultId()), LogSafe.email(captureResult.payerEmail()), captureResult.vaultStatus());
         }
 
         walletRepository.save(wallet);
@@ -273,7 +274,7 @@ public class PaypalDepositService {
     @Transactional
     public void attachPaypalVaultToken(String vaultId, String customerId, String payerEmail) {
         if (customerId == null) {
-            log.warn("VAULT.PAYMENT-TOKEN.CREATED webhook missing customer.id - cannot resolve wallet for vaultId={}", vaultId);
+            log.warn("VAULT.PAYMENT-TOKEN.CREATED webhook missing customer.id - cannot resolve wallet for vaultId={}", LogSafe.id(vaultId));
             return;
         }
         walletRepository.findByPaypalCustomerId(customerId).ifPresentOrElse(wallet -> {
@@ -282,7 +283,7 @@ public class PaypalDepositService {
                 wallet.setPaypalConnectedEmail(payerEmail);
             }
             walletRepository.save(wallet);
-            log.info("PayPal vault token finalized via webhook: walletId={} vaultId={}", wallet.getId(), vaultId);
+            log.info("PayPal vault token finalized via webhook: walletId={} vaultId={}", wallet.getId(), LogSafe.id(vaultId));
         }, () -> log.warn("VAULT.PAYMENT-TOKEN.CREATED webhook: no wallet found for customerId={}", customerId));
     }
 }
