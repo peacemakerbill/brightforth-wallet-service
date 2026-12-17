@@ -27,6 +27,7 @@ app:
 
 wallet:
   dev-topup: ${WALLET_DEV_TOPUP:false}
+  adjustment-max-shillings: ${WALLET_ADJUSTMENT_MAX:100000}
 
 mpesa:
   base-url: ${MPESA_BASE_URL:https://sandbox.safaricom.co.ke}
@@ -36,6 +37,25 @@ mpesa:
   passkey: ${MPESA_PASSKEY:}
   callback-url: ${MPESA_CALLBACK_URL:}
   callback-secret: ${MPESA_CALLBACK_SECRET:}
+  paybill: ${MPESA_PAYBILL:}
+  public-url: ${MPESA_PUBLIC_URL:}
+  initiator-name: ${MPESA_INITIATOR_NAME:}
+  initiator-password: ${MPESA_INITIATOR_PASSWORD:}
+  certificate: ${MPESA_CERTIFICATE:}
+  callback-allowed-ips: ${MPESA_CALLBACK_ALLOWED_IPS:}
+  trust-proxy: ${MPESA_TRUST_PROXY:false}
+  b2c:
+    enabled: ${MPESA_B2C_ENABLED:false}
+    min-shillings: ${MPESA_B2C_MIN:10}
+    max-shillings: ${MPESA_B2C_MAX:150000}
+  c2b:
+    response-type: ${MPESA_C2B_RESPONSE_TYPE:Completed}
+  pull:
+    nominated-number: ${MPESA_PULL_NOMINATED_NUMBER:}
+  name-check:
+    enabled: ${MPESA_NAME_CHECK:false}
+    per-hour: ${MPESA_NAME_CHECKS_PER_HOUR:10}
+    shortcode: ${MPESA_NAME_CHECK_SHORTCODE:}
 
 console:
   enabled: ${CONSOLE_ENABLED:true}

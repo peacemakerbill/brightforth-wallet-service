@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/peacemakerbill/brightforth-wallet-service/actions/workflows/ci.yml/badge.svg)](https://github.com/peacemakerbill/brightforth-wallet-service/actions/workflows/ci.yml)
 
-Every movement of money on Brightforth goes through this service as a double-entry ledger transaction. It takes deposits through M-Pesa (Daraja STK push), holds campaign funds, and tracks withdrawals until a finance user confirms the payout.
+Every movement of money on Brightforth goes through this service as a double-entry ledger transaction. It takes deposits through M-Pesa, either an STK push or a payment to the paybill with the customer's phone number as the account number. It holds campaign funds, and pays withdrawals out automatically through M-Pesa B2C or leaves them for a finance user to pay by hand.
 
 Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 
@@ -24,9 +24,14 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 <img src="docs/assets/flow.svg" width="100%" alt="How the Wallet Service works">
 
 - Balances in KES, stored as integer cents
-- M-Pesa deposits. A callback is treated as a hint and the result is confirmed with Safaricom before anything is credited
-- Idempotent ledger operations, safe to retry
-- Withdrawals require a fresh password confirmation and are paid out by a finance user
+- STK push deposits. A callback is treated as a hint and the result is confirmed with Safaricom before anything is credited
+- Paybill deposits. The account number is the owner's phone number. Every payment is written down before anything else happens, held in a suspense account, and then moved to the wallet. A payment that matches no wallet stays in suspense for staff to assign or return
+- Name check for paybill payments through the [Hakikisha service](https://github.com/peacemakerbill/brightforth-hakikisha-service), which shows Safaricom the owner's name before the customer pays
+- Withdrawals hold the money the moment they are requested. They need a fresh password confirmation and are paid out by Safaricom (B2C) or by a finance user
+- A payout whose result is unknown is never failed automatically. It waits as `UNCONFIRMED` until a person has looked at M-Pesa
+- Finance tools: register the paybill addresses, ask for the account balance or the state of a payment, reverse a payment, and recover payments from a pull report
+- Admin tools: freeze a wallet, correct a balance with a reason on record, and a ledger report that proves the books add up to zero
+- Idempotent ledger operations, safe to retry, and a sweeper that finishes whatever a crash left half done
 - Internal endpoints for contribution, release and refund, used by the funding service
 
 ## Getting started
@@ -73,12 +78,17 @@ MONGODB_URI=mongodb://localhost:27017/brightforth_wallet?replicaSet=rs0&directCo
 
 For local work, set `WALLET_DEV_TOPUP=true` and you can fund a wallet without M-Pesa.
 
-To test real STK pushes against the Daraja sandbox:
+To test real payments against the Daraja sandbox:
 
 1. Create an app on the Daraja Developer Portal and copy its consumer key, consumer secret and passkey into `.env`.
 2. Expose port 9105 over HTTPS (ngrok or Cloudflare Tunnel both work).
-3. Set `MPESA_CALLBACK_SECRET` to the output of `openssl rand -hex 24`, and `MPESA_CALLBACK_URL` to `https://<your-tunnel>/webhooks/mpesa/<that secret>`.
-4. Restart the service and start a deposit from the console.
+3. Set `MPESA_CALLBACK_SECRET` to the output of `openssl rand -hex 24`, and `MPESA_PUBLIC_URL` to the HTTPS address of the tunnel, with no path.
+4. Restart the service. An STK push can now be started from the console.
+5. To try paybill payments, sign in as an administrator, call `POST /api/v1/admin/mpesa/register-c2b`, then `POST /api/v1/admin/mpesa/simulate-c2b` with a phone number that belongs to a wallet. Open that wallet first, because a wallet receives paybill payments once its owner has opened it.
+
+Safaricom refuses any callback address that contains the word `mpesa`. The addresses this service gives it are `/webhooks/stk/...`, `/webhooks/c2b/...`, `/webhooks/b2c/...` and `/webhooks/ops/...`, so they are accepted.
+
+To pay withdrawals automatically, also set `MPESA_INITIATOR_NAME`, `MPESA_INITIATOR_PASSWORD` and `MPESA_CERTIFICATE`, then `MPESA_B2C_ENABLED=true`. Keep it `false` until the sandbox payout works end to end.
 
 ### 5. Run it
 
@@ -111,10 +121,24 @@ Settings are read from environment variables, or from `.env` in the project root
 | `MPESA_BASE_URL` | no | `https://sandbox.safaricom.co.ke` | `https://api.safaricom.co.ke` in production |
 | `MPESA_CONSUMER_KEY` | for M-Pesa |  | From the Daraja Developer Portal |
 | `MPESA_CONSUMER_SECRET` | for M-Pesa |  | From the Daraja Developer Portal |
-| `MPESA_SHORTCODE` | for M-Pesa | `174379` | Your paybill. The default is the sandbox shortcode |
-| `MPESA_PASSKEY` | for M-Pesa |  | Lipa na M-Pesa Online passkey |
-| `MPESA_CALLBACK_URL` | for M-Pesa |  | Public HTTPS URL ending in `/webhooks/mpesa/<MPESA_CALLBACK_SECRET>` |
-| `MPESA_CALLBACK_SECRET` | for M-Pesa |  | Random string, at least 16 characters |
+| `MPESA_SHORTCODE` | for M-Pesa | `174379` | The shortcode for STK push. The default is the sandbox shortcode |
+| `MPESA_PASSKEY` | for STK push |  | Lipa na M-Pesa Online passkey |
+| `MPESA_CALLBACK_SECRET` | for M-Pesa |  | Random text, 16 characters or more. It is part of every address Safaricom calls |
+| `MPESA_PUBLIC_URL` | for M-Pesa |  | Public HTTPS address of this service, with no path. The callback addresses are built from it |
+| `MPESA_CALLBACK_URL` | no |  | Full STK address, `<public address>/webhooks/stk/<MPESA_CALLBACK_SECRET>`. Built for you when `MPESA_PUBLIC_URL` is set |
+| `MPESA_PAYBILL` | no | `MPESA_SHORTCODE` | The paybill customers pay by hand |
+| `MPESA_C2B_RESPONSE_TYPE` | no | `Completed` | What Safaricom does with a paybill payment when we cannot be reached. `Cancelled` refuses it |
+| `MPESA_INITIATOR_NAME` | for payouts |  | The API operator user from the M-PESA Organization Portal |
+| `MPESA_INITIATOR_PASSWORD` | for payouts |  | That user's password |
+| `MPESA_CERTIFICATE` | for payouts |  | Path to Safaricom's `.cer` file for your environment, or the certificate text. Sandbox and production use different files |
+| `MPESA_B2C_ENABLED` | no | `false` | `true` pays withdrawals automatically. `false` keeps them manual |
+| `MPESA_B2C_MIN`, `MPESA_B2C_MAX` | no | `10`, `150000` | Withdrawal limits in shillings while payouts are automatic |
+| `MPESA_NAME_CHECK` | no | `false` | Checks that the name on the M-Pesa number fits the account name before a withdrawal |
+| `MPESA_NAME_CHECKS_PER_HOUR` | no | `10` | Name checks one person can trigger in an hour |
+| `MPESA_PULL_NOMINATED_NUMBER` | for pull reports |  | The phone that registered the paybill |
+| `MPESA_CALLBACK_ALLOWED_IPS` | no |  | Comma separated addresses allowed to call the callbacks. Empty allows any caller with the right secret |
+| `MPESA_TRUST_PROXY` | no | `false` | `true` when a trusted proxy sets `X-Forwarded-For` |
+| `WALLET_ADJUSTMENT_MAX` | no | `100000` | Largest balance correction in shillings |
 
 ## API
 
@@ -124,12 +148,19 @@ The endpoints you will use most:
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/v1/wallet` | My balance |
+| `GET` | `/api/v1/wallet` | My balance, paybill number and account number |
 | `GET` | `/api/v1/wallet/history` | My transactions |
-| `POST` | `/api/v1/wallet/deposits/mpesa` | Start an STK push |
+| `POST` | `/api/v1/wallet/deposits/stk` | Start an STK push. The phone is optional and defaults to the one on the profile |
 | `GET` | `/api/v1/wallet/deposits/{id}` | Check a deposit |
 | `POST` | `/api/v1/wallet/withdrawals` | Request a withdrawal |
+| `GET` | `/api/v1/wallet/withdrawals` | My withdrawals |
 | `POST` | `/api/v1/admin/withdrawals/{id}/paid` | Record a completed payout (finance) |
+| `POST` | `/api/v1/admin/mpesa/register-c2b` | Register the paybill addresses with Safaricom (finance) |
+| `GET` | `/api/v1/admin/c2b/receipts?status=IN_SUSPENSE` | Paybill payments that matched no wallet (finance) |
+| `POST` | `/api/v1/admin/wallets/{userId}/freeze` | Freeze a wallet (admin) |
+| `GET` | `/api/v1/admin/ledger/report` | Do the books add up (finance) |
+
+The old path `/api/v1/wallet/deposits/mpesa` still works, so apps built earlier keep running.
 
 Every route is listed in [docs/api.md](docs/api.md). A Postman collection is in [`postman/`](postman/).
 
@@ -153,7 +184,7 @@ src/main/java/com/brightforth/wallet/
 A package appears only when the service has something to put in it.
 
 - MongoDB must be a replica set. The ledger uses multi-document transactions.
-- Withdrawal payouts are manual: a finance user sends the money and records the M-Pesa receipt. Automated B2C is not implemented.
+- Payouts are manual until `MPESA_B2C_ENABLED=true`: a finance user sends the money and records the M-Pesa receipt.
 
 ## Testing
 
@@ -161,7 +192,7 @@ A package appears only when the service has something to put in it.
 ./mvnw verify
 ```
 
-This is the same command CI runs on every push and pull request. This service has no automated tests yet, so the build verifies compilation and packaging.
+This is the same command CI runs on every push and pull request. It runs the unit tests for phone numbers, amounts and the name matcher, and checks that the service compiles and packages.
 
 ## Deployment
 
@@ -201,7 +232,12 @@ Starting configurations are included. They have not all been exercised against t
 | Problem | What to check |
 |---|---|
 | Errors mentioning transactions or sessions | MongoDB is running standalone. Start it as a replica set |
-| Deposit stays `PENDING` | Safaricom has not reported a final result yet. `GET /api/v1/wallet/deposits/{id}` asks again |
+| Deposit stays `PENDING` | Safaricom has not reported a final result yet. `GET /api/v1/wallet/deposits/{id}` asks again, and the service asks on its own for 24 hours |
+| Registering the paybill addresses says `400.002.02` | Safaricom refuses any address that contains the word `mpesa`. These addresses never do, so check that `MPESA_PUBLIC_URL` is right |
+| Registering says the addresses already exist | Safaricom allows one registration per paybill. On production, ask Safaricom to delete the old ones first |
+| A customer paid the paybill and the money is not in the wallet | `GET /api/v1/admin/c2b/receipts?status=IN_SUSPENSE`. The reason is on the payment, usually that the account number matched no wallet |
+| A payment never reached the wallet and is not in the list | `POST /api/v1/admin/mpesa/pull` for the period. Payments Safaricom never confirmed are recovered from its report |
+| A withdrawal is `UNCONFIRMED` | Safaricom may or may not have paid it. Check the M-PESA Organization Portal, then mark it paid or failed |
 | `428` on a withdrawal | The request needs a fresh password confirmation token in `X-Confirm-Token` |
 | `401` on every request | The token has expired, or `JWT_PUBLIC_KEY` does not match the key pair the auth service signs with |
 | CORS error in the browser | Add the frontend origin to `ALLOWED_ORIGINS` and restart |
@@ -216,7 +252,8 @@ Starting configurations are included. They have not all been exercised against t
 | [brightforth-social-service](https://github.com/peacemakerbill/brightforth-social-service) | Profiles, feed, follows, reviews, reports |
 | [brightforth-messenger-service](https://github.com/peacemakerbill/brightforth-messenger-service) | Chats, groups, statuses, files, voice and video calls |
 | [brightforth-funding-service](https://github.com/peacemakerbill/brightforth-funding-service) | Campaigns, contributions, milestone releases, refunds |
-| **brightforth-wallet-service** (this repository) | Double-entry ledger, M-Pesa deposits, withdrawals |
+| **brightforth-wallet-service** (this repository) | Double-entry ledger, M-Pesa deposits and payouts, paybill, withdrawals |
+| [brightforth-hakikisha-service](https://github.com/peacemakerbill/brightforth-hakikisha-service) | Name lookup that Safaricom calls before a customer pays the paybill |
 | [brightforth-ai-service](https://github.com/peacemakerbill/brightforth-ai-service) | Campaign coach, translation, scam screening |
 | [brightforth-flutter-frontend](https://github.com/peacemakerbill/brightforth-flutter-frontend) | The app, for web, Android, iOS and desktop |
 

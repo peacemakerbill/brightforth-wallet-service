@@ -58,9 +58,10 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/console", "/console/", "/console/*").permitAll()
-                .requestMatchers("/health", "/error", "/webhooks/mpesa/**").permitAll()
+                .requestMatchers("/health", "/error", "/webhooks/**").permitAll()
                 .requestMatchers("/internal/**").hasRole("INTERNAL")
-                .requestMatchers("/api/v1/admin/withdrawals/**", "/api/v1/admin/creditor-payouts/**").hasAnyRole("FINANCE", "ADMIN")
+                .requestMatchers("/api/v1/admin/withdrawals/**", "/api/v1/admin/creditor-payouts/**", "/api/v1/admin/mpesa/**",
+                        "/api/v1/admin/c2b/**", "/api/v1/admin/ledger/**").hasAnyRole("FINANCE", "ADMIN")
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .anyRequest().hasAnyRole("USER", "SPONSOR", "MODERATOR", "COMPLIANCE", "FINANCE", "ADMIN"))
             .exceptionHandling(e -> e

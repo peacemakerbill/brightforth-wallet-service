@@ -429,6 +429,320 @@
           }
         }
       }
+    },
+    {
+      "name": "STK deposit (new path)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/wallet/deposits/stk",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"shillings\": 100\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "My withdrawals",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/wallet/withdrawals"
+      }
+    },
+    {
+      "name": "Admin: M-Pesa status",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/admin/mpesa/status"
+      }
+    },
+    {
+      "name": "Admin: register paybill addresses",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/mpesa/register-c2b",
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Admin: simulate paybill payment (sandbox)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/mpesa/simulate-c2b",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"shillings\": 100,\n  \"phone\": \"254708374149\",\n  \"account\": \"254708374149\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Admin: account balance",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/mpesa/balance",
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Admin: transaction status",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/mpesa/transaction-status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"transactionId\": \"SAMPLE123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Admin: M-Pesa operations",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/admin/mpesa/operations"
+      }
+    },
+    {
+      "name": "Admin: callback log",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/admin/mpesa/callbacks?kind=C2B_CONFIRMATION"
+      }
+    },
+    {
+      "name": "Admin: pull report",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/mpesa/pull",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"from\": \"2026-12-01T00:00:00\",\n  \"to\": \"2026-12-02T00:00:00\",\n  \"offset\": 0\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Admin: paybill payments in suspense",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/admin/c2b/receipts?status=IN_SUSPENSE"
+      }
+    },
+    {
+      "name": "Admin: assign a payment to a wallet",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/c2b/receipts/SAMPLE123/assign",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"userId\": \"{{userId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Admin: return a payment",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/c2b/receipts/SAMPLE123/return",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Paid the wrong paybill account\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Admin: find wallets",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/admin/wallets?q=0712"
+      }
+    },
+    {
+      "name": "Admin: freeze a wallet",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/wallets/{{userId}}/freeze",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Under review by compliance\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Admin: unfreeze a wallet",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/wallets/{{userId}}/unfreeze",
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Admin: adjust a balance",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/admin/wallets/{{userId}}/adjust",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"direction\": \"CREDIT\",\n  \"shillings\": 50,\n  \"reason\": \"Correcting a duplicate charge\",\n  \"key\": \"fix-0001\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Admin: ledger report",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/admin/ledger/report"
+      }
+    },
+    {
+      "name": "Internal: accounts for Hakikisha",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Internal-Api-Key",
+            "value": "{{internalApiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/internal/accounts?page=0&size=200",
+        "auth": {
+          "type": "noauth"
+        }
+      }
     }
   ]
 }

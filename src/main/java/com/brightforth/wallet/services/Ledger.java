@@ -136,4 +136,27 @@ public class Ledger {
         q.fields().include("type", "lines", "at");
         return mongo.find(q, Document.class, JOURNAL).stream().<Map<String, Object>>map(d -> d).toList();
     }
+
+    /** Totals by kind of account (user, escrow, suspense and so on), and whether the whole ledger adds up to zero. */
+    public Map<String, Object> report() {
+        List<Document> pipeline = List.of(new Document("$group", new Document("_id",
+                new Document("$arrayElemAt", List.of(new Document("$split", List.of("$_id", ":")), 0)))
+                .append("total", new Document("$sum", "$balance")).append("accounts", new Document("$sum", 1))));
+        java.util.Map<String, Object> groups = new java.util.TreeMap<>();
+        long sum = 0;
+        for (Document d : mongo.getCollection(ACCOUNTS).aggregate(pipeline)) {
+            long total = ((Number) d.get("total")).longValue();
+            sum += total;
+            groups.put(String.valueOf(d.get("_id")), Map.of("balance", total, "accounts", ((Number) d.get("accounts")).longValue()));
+        }
+        return Map.of("currency", "KES", "unit", "cents", "groups", groups, "balanced", sum == 0, "difference", sum);
+    }
+
+    /** Every account whose name starts with {@code prefix}, such as "system:" or "suspense:". */
+    public Map<String, Long> accountsWith(String prefix) {
+        java.util.Map<String, Long> out = new java.util.TreeMap<>();
+        Query q = Query.query(Criteria.where("_id").regex("^" + java.util.regex.Pattern.quote(prefix)));
+        for (Document d : mongo.find(q, Document.class, ACCOUNTS)) out.put(String.valueOf(d.get("_id")), ((Number) d.get("balance")).longValue());
+        return out;
+    }
 }
