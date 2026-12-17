@@ -71,6 +71,12 @@ Generated from the controllers. Every `/api/v1` route expects `Authorization: Be
 | `GET` | `/console` |
 | `GET` | `/console/{name}` |
 
+## Data Export Controller
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/privacy/export` |
+
 ## Deposit Controller
 
 | Method | Path |
