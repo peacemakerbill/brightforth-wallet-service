@@ -10,5 +10,5 @@ import org.springframework.web.service.annotation.HttpExchange;
 public interface AuthClient {
     /** Name, phone and status of a user: {@code id, name, phone, phoneVerified, status}. */
     @GetExchange(url = "/internal/users/{id}/contact")
-    Map<String, Object> contact(@PathVariable("id") String id);
+    Map<String, Object> contact(@PathVariable String id);
 }
