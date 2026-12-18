@@ -44,6 +44,7 @@ public class ScheduledTopupService {
     private final StripeDepositService stripeDepositService;
     private final ProviderAvailabilityService availability;
     private final MongoTemplate mongo;
+    private final NotificationService notifications;
 
     public record View(String id, BigDecimal amount, String frequency, LocalDateTime nextRunAt, LocalDateTime lastRunAt,
                        String lastResult, String lastError, int failures, boolean active) {
@@ -149,17 +150,26 @@ public class ScheduledTopupService {
         }
         String error = charge(due);
         Update outcome = new Update().set("lastRunAt", now);
+        String title;
+        String text;
         if (error == null) {
             outcome.set("lastResult", "OK").set("lastError", null).set("failures", 0);
+            title = "Top-up added";
+            text = "USD " + due.getAmount() + " was added from your card.";
         } else {
             int failures = due.getFailures() + 1;
             outcome.set("lastResult", "FAILED").set("lastError", error).set("failures", failures);
+            title = "Top-up failed";
+            text = "USD " + due.getAmount() + " could not be added. " + error;
             if (failures >= PAUSE_AFTER_FAILURES) {
                 outcome.set("active", false);
+                title = "Top-up paused";
+                text = text + " It has failed " + failures + " times in a row, so it is paused until you resume it.";
                 log.warn("Scheduled top-up {} paused after {} failures: {}", due.getId(), failures, error);
             }
         }
         mongo.updateFirst(Query.query(Criteria.where("_id").is(due.getId())), outcome, ScheduledTopup.class);
+        notifications.add(due.getUserId(), "TOPUP", title, text);
     }
 
     /** Null when the money arrived, otherwise what went wrong in words a person can read. */

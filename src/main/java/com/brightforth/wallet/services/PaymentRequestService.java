@@ -40,6 +40,8 @@ public class PaymentRequestService {
     private final WalletRepository walletRepository;
     private final TransferService transferService;
     private final MongoTemplate mongo;
+    private final LimitService limits;
+    private final NotificationService notifications;
 
     /** What an owner or a payer sees of a request. */
     public record View(String id, String code, String requester, String payer, BigDecimal amount, String note,
@@ -114,7 +116,13 @@ public class PaymentRequestService {
         r.setStatus(PaymentRequest.OPEN);
         r.setCreatedAt(LocalDateTime.now());
         r.setExpiresAt(r.getCreatedAt().plusDays(DAYS_OPEN));
-        return view(requests.save(r), true);
+        PaymentRequest saved = requests.save(r);
+        if (saved.getPayerEmail() != null) {
+            walletRepository.findByAccountNumber(saved.getPayerEmail()).ifPresent(w -> notifications.add(w.getUserId(),
+                    "REQUEST", "Payment request", email + " asks you for USD " + saved.getAmount()
+                            + (saved.getNote() == null ? "" : " for " + saved.getNote()) + "."));
+        }
+        return view(saved, true);
     }
 
     public Mine mine(String userId, String email) {
@@ -155,6 +163,8 @@ public class PaymentRequestService {
         if ("EXPIRED".equals(state)) {
             throw new IllegalStateException("This request has expired. Ask them to send a new one.");
         }
+        // Checked before the request is claimed, so a refusal leaves it open for another try.
+        limits.check(email, "TRANSFER", "WALLET", r.getAmount(), "USD");
         if (!move(r.getId(), PaymentRequest.OPEN, PaymentRequest.PAYING)) {
             throw new IllegalStateException("This request is not open any more (" + state.toLowerCase(Locale.ROOT) + ").");
         }
@@ -186,6 +196,8 @@ public class PaymentRequestService {
         if (!move(r.getId(), PaymentRequest.OPEN, PaymentRequest.DECLINED)) {
             throw new IllegalStateException("This request is not open any more.");
         }
+        notifications.add(r.getRequesterUserId(), "REQUEST", "Request declined",
+                email + " declined your request for USD " + r.getAmount() + ".");
         return view(requests.findById(id).orElse(r), false);
     }
 

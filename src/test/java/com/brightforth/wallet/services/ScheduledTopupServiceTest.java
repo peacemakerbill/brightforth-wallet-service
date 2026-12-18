@@ -39,6 +39,7 @@ class ScheduledTopupServiceTest {
     private StripeDepositService stripe;
     private ProviderAvailabilityService availability;
     private MongoTemplate mongo;
+    private NotificationService notifications;
     private UpdateResult one;
     private Wallet wallet;
     private ScheduledTopupService service;
@@ -63,6 +64,7 @@ class ScheduledTopupServiceTest {
         stripe = mock(StripeDepositService.class);
         availability = mock(ProviderAvailabilityService.class);
         mongo = mock(MongoTemplate.class);
+        notifications = mock(NotificationService.class);
         one = mock(UpdateResult.class);
         when(one.getModifiedCount()).thenReturn(1L);
         when(mongo.updateFirst(any(Query.class), any(Update.class), eq(ScheduledTopup.class))).thenReturn(one);
@@ -73,7 +75,7 @@ class ScheduledTopupServiceTest {
         when(availability.current()).thenReturn(new ProviderAvailabilityService.Availability(true, true, List.of()));
         when(topups.findByUserIdOrderByCreatedAtDesc("u1")).thenReturn(List.of());
         when(topups.save(any(ScheduledTopup.class))).thenAnswer(i -> i.getArgument(0));
-        service = new ScheduledTopupService(topups, wallets, stripe, availability, mongo);
+        service = new ScheduledTopupService(topups, wallets, stripe, availability, mongo, notifications);
     }
 
     @Test
@@ -125,6 +127,15 @@ class ScheduledTopupServiceTest {
         assertEquals("FAILED", set.get("lastResult"));
         assertEquals(3, set.get("failures"));
         assertEquals(false, set.get("active"));
+        verify(notifications).add(eq("u1"), eq("TOPUP"), eq("Top-up paused"), any(String.class));
+    }
+
+    @Test
+    void aSuccessfulRunTellsThePerson() {
+        when(stripe.initiateStripeDeposit(any(), any(), any(DepositRequest.class), any(Wallet.class), any(String.class)))
+                .thenReturn(new PaymentResponse(true, "pi_1", "Deposit successful (charged saved card)."));
+        service.runOne(due(0), LocalDateTime.now());
+        verify(notifications).add(eq("u1"), eq("TOPUP"), eq("Top-up added"), any(String.class));
     }
 
     @Test

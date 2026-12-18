@@ -185,6 +185,25 @@ boot('wallet', [
           btn(t.active ? 'Pause' : 'Resume', async () => { await api('wallet', 'POST', '/api/v1/wallet/topups/' + encodeURIComponent(t.id) + (t.active ? '/pause' : '/resume'), {}); refresh(); }, 'alt'),
           btn('Remove', async () => { await api('wallet', 'DELETE', '/api/v1/wallet/topups/' + encodeURIComponent(t.id)); toast('Removed'); refresh(); }, 'red')))) : [empty('No scheduled top-ups.')])];
   }},
+  {title: 'Limits', sub: 'The most that can leave your wallet. The 24 hours roll, so there is no midnight reset. A lower limit of your own protects you if someone else gets into your session.', render: async () => {
+    const l = data(await api('wallet', 'GET', '/api/v1/wallet/limits'));
+    return [h('div', {class: 'card'}, h('div', {}, h('b', {}, 'One payment: '), 'up to ' + money(l.perTransactionUsd, 'USD')),
+        h('div', {}, h('b', {}, 'Any 24 hours: '), 'up to ' + money(l.dailyUsd, 'USD') + '. Used ' + money(l.spentUsd, 'USD') + ', ' + money(l.leftUsd, 'USD') + ' left'),
+        h('div', {class: 'muted'}, l.myDailyUsd == null ? 'You have set no limit of your own. The platform limit of ' + money(l.platformDailyUsd, 'USD') + ' applies.' : 'Your own daily limit is ' + money(l.myDailyUsd, 'USD') + '.')),
+      form('My daily limit', [{name: 'dailyUsd', label: 'Most to send or withdraw in 24 hours, in USD', type: 'number'}], 'Save', async v => {
+        await api('wallet', 'POST', '/api/v1/wallet/limits', {dailyUsd: Number(v.dailyUsd)}); toast('Limit saved'); refresh();
+      }),
+      l.myDailyUsd == null ? false : h('div', {class: 'row'}, btn('Remove my own limit', async () => {
+        await api('wallet', 'POST', '/api/v1/wallet/limits', {dailyUsd: null}); toast('Your own limit was removed'); refresh();
+      }, 'alt'))];
+  }},
+  {title: 'Notifications', sub: 'Money received, requests, top-ups and limit changes. The last 50, kept for 90 days.', render: async () => {
+    const r = data(await api('wallet', 'GET', '/api/v1/wallet/notifications'));
+    return [r.unread ? h('div', {class: 'row'}, btn('Mark all ' + r.unread + ' as read', async () => { await api('wallet', 'POST', '/api/v1/wallet/notifications/read-all', {}); refresh(); }, 'alt')) : false,
+      ...(r.items.length ? r.items.map(n => h('div', {class: 'card', style: n.read ? '' : 'border-left:3px solid #FF5A36', onclick: () => attempt(async () => {
+          if (!n.read) { await api('wallet', 'POST', '/api/v1/wallet/notifications/' + encodeURIComponent(n.id) + '/read', {}); refresh(); }
+        })}, h('b', {}, n.title), h('div', {}, n.text), h('div', {class: 'muted'}, when(n.createdAt)))) : [empty('Nothing yet.')])];
+  }},
   {title: 'Finance summary', admin: true, roles: ['FINANCE'], sub: 'Totals across every wallet.', render: async () => {
     const s = data(await api('wallet', 'GET', '/api/v1/admin/finance/reports/summary'));
     return [h('div', {class: 'card'}, h('pre', {}, JSON.stringify(s, null, 2)))];

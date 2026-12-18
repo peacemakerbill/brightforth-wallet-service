@@ -9,6 +9,7 @@ import com.brightforth.wallet.services.FlutterwaveDepositService;
 import com.brightforth.wallet.services.FlutterwaveService;
 import com.brightforth.wallet.services.PaypalDepositService;
 import com.brightforth.wallet.services.StripeDepositService;
+import com.brightforth.wallet.services.LimitService;
 import com.brightforth.wallet.services.TransferService;
 import com.brightforth.wallet.services.WalletService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,6 +40,7 @@ public class WalletController {
     private final PaypalDepositService paypalDepositService;
     private final FlutterwaveDepositService flutterwaveDepositService;
     private final FlutterwaveService flutterwaveService;
+    private final LimitService limitService;
     private final WalletRepository walletRepository;
 
     /**
@@ -126,6 +128,7 @@ public class WalletController {
             @Valid @RequestBody TransferRequest transferRequest,
             Authentication auth, HttpServletRequest request) {
         String userId = resolveUserId(request);
+        limitService.check(auth.getName(), "TRANSFER", "WALLET", transferRequest.getAmount(), "USD");
         PaymentResponse response = transferService.transfer(userId, transferRequest);
         return ResponseEntity.ok(ApiResponse.success("Transfer successful", response));
     }

@@ -126,6 +126,18 @@ Someone can ask another person to pay them (`/api/v1/wallet/requests`). A reques
 
 A scheduled top-up charges the default saved card every week or every month (`/api/v1/wallet/topups`), from USD 1 to 500, with five at most per person. The first charge is a day after it is set, and a job that runs every 15 minutes charges the ones that are due. Each charge is claimed in the database first, so two servers never charge the same one, and a service that was down catches up to the next date in the future instead of charging several times. Three failures in a row pause the top-up. A card that needs the owner's approval for each payment (3-D Secure) cannot be charged while nobody is there, so it counts as a failure. Deposits switched off in the settings stop the charge without changing the schedule.
 
+### Spending limits
+
+Two limits apply to withdrawals, wallet transfers and paid requests, counted with the fee included. One caps a single payment (USD 2,000 by default). The other caps everything that leaves the wallet in any 24 hours (USD 5,000 by default), counting completed withdrawals and transfers and the withdrawals still waiting to be confirmed. The 24 hours roll, so there is no midnight at which the allowance resets. A person can also set a lower daily limit of their own with `POST /api/v1/wallet/limits`, which is a cheap protection if someone else ever gets into their session. It can never be above the platform's. `GET /api/v1/wallet/limits` shows the limits, what was used and what is left. A payment over a limit is refused before anything moves, with a message that says which limit and how much is left. Deposits, payments into campaigns and the service to service routes are not limited.
+
+### Password confirmation
+
+Withdrawals and transfers have always needed a fresh password confirmation. The same now applies to paying a request, creating a scheduled top-up (it charges the person's card) and changing the daily limit. The app and the console ask for the password and retry on their own when the service answers `428`.
+
+### Notifications
+
+Each person has a list of what happened on their wallet: money received and sent by transfer, a request made for them, declined or paid, the result of a scheduled top-up, and a change of limit. `GET /api/v1/wallet/notifications` returns the last 50 with the unread count, `GET /api/v1/wallet/notifications/unread` only the count, and `POST` to `/{id}/read` or `/read-all` marks them. The database removes each one after 90 days. Saving a notification never holds up or fails a payment. Withdrawal results are not in this list yet. They are in the Activity and History tabs and arrive by email.
+
 ### Depositing with mobile money
 
 <img src="docs/assets/seq-flutterwave.svg" width="100%" alt="Sequence: deposit with mobile money through Flutterwave">
@@ -299,6 +311,8 @@ Settings are read from environment variables, or from `.env` in the project root
 | `MPESA_CALLBACK_ALLOWED_IPS` | production |  | Addresses allowed to call the M-Pesa callbacks, comma separated. Safaricom does not sign them, so set this before going live |
 | `COMMISSION_INTERNAL_TRANSFER_RATE` | no | `0.01` | Fee on wallet to wallet transfers, as a fraction |
 | `COMMISSION_GATEWAY_RATE` | no | `0.03` | Fee on withdrawals through a provider, as a fraction |
+| `WALLET_LIMITS_PER_TRANSACTION_USD` | no | `2000` | The most one withdrawal, transfer or paid request may cost, fee included, in US dollars |
+| `WALLET_LIMITS_DAILY_USD` | no | `5000` | The most that may leave one wallet in any 24 hours, in US dollars. A person's own limit can only be lower |
 
 The provider variables are listed in [`.env.example`](.env.example), grouped by provider. Each callback address can be set on its own (for example `MPESA_B2C_RESULT_URL`) when it must differ from the one built from `PUBLIC_URL`.
 
@@ -332,6 +346,8 @@ Every route is listed in [docs/api.md](docs/api.md). A Postman collection is in 
 | `GET` | `/api/v1/wallet/payees` | The recipients I keep. `POST` adds one, `DELETE /{id}` removes one |
 | `POST` | `/api/v1/wallet/requests` | Ask someone to pay me. `GET` lists mine and the ones made for me |
 | `POST` | `/api/v1/wallet/requests/{code}/pay` | Pay a request by its code |
+| `GET` | `/api/v1/wallet/limits` | My limits and what is left. `POST` sets my own daily limit |
+| `GET` | `/api/v1/wallet/notifications` | My notifications and the unread count |
 | `GET` | `/api/v1/wallet/topups` | My scheduled card top-ups. `POST` adds one |
 | `GET` | `/api/v1/admin/finance/reports/summary` | Totals (finance) |
 | `GET` | `/api/v1/admin/reconciliation/pending` | Payments waiting for a decision (finance) |
@@ -382,6 +398,7 @@ The `Dockerfile` builds a runnable image. Examples for Fly.io, Render, Railway a
 |---|---|
 | The service stops at start with `INTERNAL_API_KEY must be at least 32 characters` | Copy the key from the auth service's `.env` |
 | `release version 21 not supported` | Run Maven with JDK 21, not a newer default |
+| A payment is refused as over a limit | The message says which one and what is left. The platform limits come from `WALLET_LIMITS_PER_TRANSACTION_USD` and `WALLET_LIMITS_DAILY_USD`. A person's own daily limit is under Spending limits in the app |
 | A scheduled top-up paused itself | Three charges in a row failed. The card was declined, was removed, or needs approval for each payment. Fix the card and resume the top-up in the app or the console |
 | A statement total looks different from an older one | Statements now count a payment into a campaign as money out and work the opening balance back from the real balance, so older figures that counted it as money in were wrong |
 | The Cards screen shows no test cards | Test cards need a sandbox deployment and a Stripe test key. Check `APP_ENV` and that `STRIPE_SECRET_KEY` starts with `sk_test_`. `GET /api/v1/wallet/stripe/card-setup/mode` says what the service decided |

@@ -66,6 +66,7 @@ public class TransferService {
     private final CommissionService commissionService;
     private final EmailService emailService;
     private final UserNameResolver userNameResolver;
+    private final NotificationService notificationService;
 
     @Transactional
     public PaymentResponse transfer(String senderUserId, TransferRequest request) {
@@ -157,6 +158,11 @@ public class TransferService {
                 transfer.getCurrency().name(), recipient.getAccountNumber(), recipientName, reference, true);
         emailService.sendTransferNotification(recipient.getAccountNumber(), amount.toPlainString(),
                 transfer.getCurrency().name(), sender.getAccountNumber(), senderName, reference, false);
+
+        notificationService.add(sender.getUserId(), "MONEY_OUT", "Money sent",
+                "USD " + amount.toPlainString() + " to " + recipient.getAccountNumber() + ".");
+        notificationService.add(recipient.getUserId(), "MONEY_IN", "Money received",
+                "USD " + amount.toPlainString() + " from " + sender.getAccountNumber() + ".");
 
         log.info("Transfer completed | Sender: {} | Recipient: {} | Amount: {} | Commission: {} | TotalDebited: {} | Ref: {} | InitiatedBy: {}",
                 sender.getAccountNumber(), recipient.getAccountNumber(), amount, commission, totalDebit, reference, initiatedBy);

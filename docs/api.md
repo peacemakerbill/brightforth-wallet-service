@@ -232,6 +232,22 @@ Generated from the controllers. Every `/api/v1` route expects `Authorization: Be
 | `POST` | `/api/v1/wallet/topups/{id}/resume` |
 | `DELETE` | `/api/v1/wallet/topups/{id}` |
 
+## Limit Controller
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/wallet/limits` |
+| `POST` | `/api/v1/wallet/limits` |
+
+## Notification Controller
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/wallet/notifications` |
+| `GET` | `/api/v1/wallet/notifications/unread` |
+| `POST` | `/api/v1/wallet/notifications/read-all` |
+| `POST` | `/api/v1/wallet/notifications/{id}/read` |
+
 ## Transaction Controller
 
 | Method | Path |

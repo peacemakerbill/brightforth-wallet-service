@@ -8,6 +8,7 @@ import com.brightforth.wallet.models.dto.DisbursementResponse;
 import com.brightforth.wallet.models.dto.NowPaymentsVerifyRequest;
 import com.brightforth.wallet.models.enums.DisbursementStatus;
 import com.brightforth.wallet.services.DisbursementService;
+import com.brightforth.wallet.services.LimitService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ import java.util.List;
 public class DisbursementController {
 
     private final DisbursementService disbursementService;
+    private final LimitService limitService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<DisbursementResponse>> disburse(
@@ -33,6 +35,7 @@ public class DisbursementController {
             HttpServletRequest httpRequest) {
         String userId = (String) httpRequest.getAttribute("userId");
         if (userId == null) userId = auth.getName();
+        limitService.check(auth.getName(), "WITHDRAWAL", request.getProvider(), request.getAmount(), request.getCurrency());
         DisbursementResponse response = disbursementService.processDisbursement(userId, request);
         return ResponseEntity.ok(ApiResponse.success("Disbursement initiated", response));
     }
@@ -55,6 +58,7 @@ public class DisbursementController {
             HttpServletRequest httpRequest) {
         String userId = (String) httpRequest.getAttribute("userId");
         if (userId == null) userId = auth.getName();
+        limitService.check(auth.getName(), "WITHDRAWAL", "MPESA", request.getAmount(), request.getCurrency());
         DisbursementResponse response = disbursementService.processB2PochiPayment(userId, request);
         return ResponseEntity.ok(ApiResponse.success("B2Pochi disbursement initiated", response));
     }

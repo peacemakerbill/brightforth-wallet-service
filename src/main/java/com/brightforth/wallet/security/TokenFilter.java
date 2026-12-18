@@ -34,11 +34,16 @@ public final class TokenFilter extends OncePerRequestFilter {
     private static final List<String> ROLES = List.of("USER", "SPONSOR", "MODERATOR", "COMPLIANCE", "FINANCE", "ADMIN");
     private static final long EMAIL_MINUTES = 10;
 
-    /** Requests that move money out of a wallet. They need the activated account and a fresh password confirmation. */
+    /**
+     * Requests that move money out of a wallet, that charge the person's card, or that change how much may leave. They
+     * need the activated account and a fresh password confirmation.
+     */
     private static boolean movesMoneyOut(HttpServletRequest req) {
         if (!"POST".equals(req.getMethod())) return false;
         String path = req.getRequestURI();
-        return path.equals("/api/v1/disbursements") || path.equals("/api/v1/disbursements/b2pochi") || path.equals("/api/v1/wallet/transfer");
+        return path.equals("/api/v1/disbursements") || path.equals("/api/v1/disbursements/b2pochi") || path.equals("/api/v1/wallet/transfer")
+                || path.equals("/api/v1/wallet/topups") || path.equals("/api/v1/wallet/limits")
+                || path.matches("/api/v1/wallet/requests/[^/]+/pay");
     }
 
     private record Known(String email, long until) {}

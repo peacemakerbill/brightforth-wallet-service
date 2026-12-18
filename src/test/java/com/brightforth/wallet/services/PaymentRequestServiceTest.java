@@ -35,6 +35,8 @@ class PaymentRequestServiceTest {
     private WalletRepository wallets;
     private TransferService transfers;
     private MongoTemplate mongo;
+    private LimitService limits;
+    private NotificationService notifications;
     private UpdateResult one;
     private UpdateResult none;
     private PaymentRequestService service;
@@ -59,6 +61,8 @@ class PaymentRequestServiceTest {
         wallets = mock(WalletRepository.class);
         transfers = mock(TransferService.class);
         mongo = mock(MongoTemplate.class);
+        limits = mock(LimitService.class);
+        notifications = mock(NotificationService.class);
         one = mock(UpdateResult.class);
         none = mock(UpdateResult.class);
         when(one.getModifiedCount()).thenReturn(1L);
@@ -67,7 +71,7 @@ class PaymentRequestServiceTest {
         when(wallets.findByUserId("asker")).thenReturn(Optional.of(new Wallet()));
         when(requests.save(any(PaymentRequest.class))).thenAnswer(i -> i.getArgument(0));
         when(requests.findByRequesterUserIdOrderByCreatedAtDesc("asker")).thenReturn(List.of());
-        service = new PaymentRequestService(requests, wallets, transfers, mongo);
+        service = new PaymentRequestService(requests, wallets, transfers, mongo, limits, notifications);
     }
 
     @Test
@@ -130,6 +134,32 @@ class PaymentRequestServiceTest {
         doThrow(new IllegalStateException("Insufficient funds")).when(transfers).transfer(eq("payer"), any(TransferRequest.class));
         assertThrows(IllegalStateException.class, () -> service.pay("payer", "payer@example.com", "ABCDEFGHJK"));
         verify(mongo, times(2)).updateFirst(any(Query.class), any(Update.class), eq(PaymentRequest.class));
+    }
+
+    @Test
+    void aPaymentOverALimitLeavesTheRequestOpenAndMovesNothing() {
+        when(requests.findByCode("ABCDEFGHJK")).thenReturn(Optional.of(open(null)));
+        doThrow(new IllegalStateException("over your daily limit")).when(limits)
+                .check(eq("payer@example.com"), eq("TRANSFER"), eq("WALLET"), any(BigDecimal.class), eq("USD"));
+        assertThrows(IllegalStateException.class, () -> service.pay("payer", "payer@example.com", "ABCDEFGHJK"));
+        verify(mongo, never()).updateFirst(any(Query.class), any(Update.class), eq(PaymentRequest.class));
+        verify(transfers, never()).transfer(any(), any());
+    }
+
+    @Test
+    void decliningTellsTheAsker() {
+        when(requests.findById("r1")).thenReturn(Optional.of(open("payer@example.com")));
+        service.decline("payer@example.com", "r1");
+        verify(notifications).add(eq("asker"), eq("REQUEST"), eq("Request declined"), any(String.class));
+    }
+
+    @Test
+    void aRequestMadeForAKnownWalletTellsThatPerson() {
+        Wallet payerWallet = new Wallet();
+        payerWallet.setUserId("payer");
+        when(wallets.findByAccountNumber("payer@example.com")).thenReturn(Optional.of(payerWallet));
+        service.create("asker", "asker@example.com", new BigDecimal("12.5"), "Dinner", "payer@example.com");
+        verify(notifications).add(eq("payer"), eq("REQUEST"), eq("Payment request"), any(String.class));
     }
 
     @Test
