@@ -138,6 +138,7 @@ function field(f) {
   else if (f.type === 'textarea') input = h('textarea', {name: f.name, placeholder: f.hint || ''});
   else input = h('input', {name: f.name, type: f.type || 'text', placeholder: f.hint || ''});
   if (f.value != null) input.value = f.value;
+  if (f.required) input.required = true;
   return h('label', {}, f.label, input);
 }
 function form(title, fields, button, submit) {
@@ -157,11 +158,11 @@ const empty = text => h('div', {class: 'card muted'}, text);
 // Social sign-in. The browser leaves for the provider and comes back to this page with ?bf_ticket=... (or ?bf_error=...).
 const SOCIAL_NAMES = {google: 'Google', facebook: 'Facebook', github: 'GitHub', apple: 'Apple'};
 const signupFields = (k = {}) => [
-  {name: 'firstName', label: 'First name', value: k.firstName}, {name: 'middleName', label: 'Middle name (optional)'},
-  {name: 'lastName', label: 'Last name', value: k.lastName}, {name: 'dateOfBirth', label: 'Date of birth (optional)', type: 'date'},
-  {name: 'phone', label: 'Phone', hint: '254712345678'}, {name: 'country', label: 'Country code', value: 'KE'},
-  {name: 'address1', label: 'Address line 1'}, {name: 'address2', label: 'Address line 2 (optional)'},
-  {name: 'city', label: 'City or town'}, {name: 'region', label: 'County, state or province'}, {name: 'postalCode', label: 'Postal code (optional)'}];
+  {name: 'firstName', label: 'First name', value: k.firstName, required: true}, {name: 'middleName', label: 'Middle name (optional)'},
+  {name: 'lastName', label: 'Last name', value: k.lastName, required: true}, {name: 'dateOfBirth', label: 'Date of birth', type: 'date', required: true},
+  {name: 'phone', label: 'Phone', hint: '254712345678', required: true}, {name: 'country', label: 'Country code', value: 'KE', required: true},
+  {name: 'address1', label: 'Address line 1', required: true}, {name: 'address2', label: 'Address line 2 (optional)'},
+  {name: 'city', label: 'City or town', required: true}, {name: 'region', label: 'County, state or province'}, {name: 'postalCode', label: 'Postal code (optional)'}];
 const sha256Hex = async s => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), b => b.toString(16).padStart(2, '0')).join('');
 async function socialStart(provider) {
   if (!crypto.subtle) throw new Error('Social sign-in needs this page on localhost or https');
@@ -208,7 +209,7 @@ function socialButtons() {
   const box = h('div', {});
   api('auth', 'GET', '/api/v1/auth/social/providers').then(list => {
     box.replaceChildren(...(list.length
-      ? [h('h4', {}, 'Or continue with'), h('div', {class: 'row'}, list.map(x => btn(SOCIAL_NAMES[x] || x, () => socialStart(x), 'alt')))]
+      ? [h('h4', {}, 'Sign up or sign in with'), h('div', {class: 'row'}, list.map(x => btn(SOCIAL_NAMES[x] || x, () => socialStart(x), 'alt')))]
       : [h('p', {class: 'muted'}, 'No social sign-in is set up yet. Add a provider\'s keys to the auth service .env file, as its README describes.')]));
   }).catch(() => {});
   return box;
@@ -295,6 +296,15 @@ function watchPrompts() {
     } catch {}
   }, 4000);
 }
+/** Sign up with an email and password. Social sign up is in the buttons above; both end in the same account. */
+const createAccount = start => form('Create an account',
+  [...signupFields(), {name: 'email', label: 'Email', type: 'email', required: true}, {name: 'password', label: 'Password (10+ characters)', type: 'password', required: true}],
+  'Register', async v => {
+    const r = await api('auth', 'POST', '/api/v1/auth/register', Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '')));
+    adopt(r);
+    if (r.user?.activationRequired) toast('Check your email for the activation link');
+    start();
+  });
 function loginScreen(start) {
   document.getElementById('nav').replaceChildren();
   const box = h('div', {},
@@ -311,7 +321,7 @@ function loginScreen(start) {
       if (email) toast((await api('auth', 'POST', '/api/v1/auth/activation/resend', {email})).message);
     }, 'alt')),
     h('div', {class: 'row'}, btn('Sign in with a passkey', () => passkeySignIn(start), 'alt')),
-    ...(window.signedOutExtras ? window.signedOutExtras(start) : []));
+    ...(window.signedOutExtras ? window.signedOutExtras(start) : [createAccount(start)]));
 }
 async function boot(service, tabs) {
   TABS = tabs;
