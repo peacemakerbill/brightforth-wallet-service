@@ -3,8 +3,8 @@
 		{
 			"name": "auth.service.url",
 			"type": "java.lang.String",
-			"description": "Base URL of the authentication service (e.g. http://localhost:8080).",
-			"defaultValue": "http://localhost:8080"
+			"description": "Base URL of the authentication service. Env: AUTH_SERVICE_URL.",
+			"defaultValue": "http://localhost:9101"
 		},
 		{
 			"name": "auth.service.token-cache-seconds",
@@ -25,13 +25,18 @@
 		{
 			"name": "jwt.secret",
 			"type": "java.lang.String",
-			"description": "Base64-encoded secret used to verify JWTs issued by the auth service. Must be exactly the same value as the auth service's jwt.secret (the decoded bytes are used as the HMAC key with no padding or truncation)."
+			"description": "No longer read. Access tokens are now verified with jwt.public-key. Kept only so an old .env does not raise a warning.",
+			"deprecation": {
+				"level": "error",
+				"replacement": "jwt.public-key",
+				"reason": "Tokens are signed with an RSA key pair, so the service only needs the public key."
+			}
 		},
 		{
 			"name": "rate-limit.requests-per-minute",
 			"type": "java.lang.Integer",
 			"description": "Maximum number of requests allowed per minute per client before rate limiting kicks in.",
-			"defaultValue": 60
+			"defaultValue": 120
 		},
 		{
 			"name": "mpesa.daraja.consumer-key",
@@ -46,8 +51,7 @@
 		{
 			"name": "mpesa.daraja.shortcode",
 			"type": "java.lang.String",
-			"description": "M-Pesa business shortcode (paybill or till number).",
-			"defaultValue": "174379"
+			"description": "M-Pesa business shortcode (paybill or till number)."
 		},
 		{
 			"name": "mpesa.daraja.passkey",
@@ -84,8 +88,7 @@
 		{
 			"name": "mpesa.daraja.b2c.shortcode",
 			"type": "java.lang.String",
-			"description": "M-Pesa organization shortcode that money is disbursed from in B2C transactions.",
-			"defaultValue": "600000"
+			"description": "M-Pesa organization shortcode that money is disbursed from in B2C transactions."
 		},
 		{
 			"name": "mpesa.daraja.b2c.command-id",
@@ -128,14 +131,12 @@
 		{
 			"name": "mpesa.daraja.b2b.shortcode",
 			"type": "java.lang.String",
-			"description": "M-Pesa organization shortcode that funds move from (payer) in B2B transactions.",
-			"defaultValue": "600000"
+			"description": "M-Pesa organization shortcode that funds move from (payer) in B2B transactions."
 		},
 		{
 			"name": "mpesa.daraja.b2b.receiver-shortcode",
 			"type": "java.lang.String",
-			"description": "M-Pesa shortcode of the receiving organization in a B2B transaction.",
-			"defaultValue": "600001"
+			"description": "M-Pesa shortcode of the receiving organization in a B2B transaction."
 		},
 		{
 			"name": "mpesa.daraja.b2b.command-id",
@@ -180,8 +181,7 @@
 		{
 			"name": "mpesa.daraja.c2b.shortcode",
 			"type": "java.lang.String",
-			"description": "M-Pesa business shortcode that C2B validation/confirmation URLs are registered against.",
-			"defaultValue": "174379"
+			"description": "M-Pesa business shortcode that C2B validation/confirmation URLs are registered against."
 		},
 		{
 			"name": "mpesa.daraja.c2b.response-type",
@@ -255,8 +255,7 @@
 		{
 			"name": "mpesa.daraja.transaction-status.party-a",
 			"type": "java.lang.String",
-			"description": "Shortcode or MSISDN that the transaction being queried belongs to.",
-			"defaultValue": "600000"
+			"description": "Shortcode or MSISDN that the transaction being queried belongs to."
 		},
 		{
 			"name": "mpesa.daraja.transaction-status.identifier-type",
@@ -287,8 +286,7 @@
 		{
 			"name": "mpesa.daraja.account-balance.party-a",
 			"type": "java.lang.String",
-			"description": "M-Pesa shortcode whose account balance is being queried.",
-			"defaultValue": "600000"
+			"description": "M-Pesa shortcode whose account balance is being queried."
 		},
 		{
 			"name": "mpesa.daraja.account-balance.identifier-type",
@@ -319,8 +317,7 @@
 		{
 			"name": "mpesa.daraja.reversal.receiver-party",
 			"type": "java.lang.String",
-			"description": "M-Pesa shortcode that will be debited to refund the customer in a reversal.",
-			"defaultValue": "600000"
+			"description": "M-Pesa shortcode that will be debited to refund the customer in a reversal."
 		},
 		{
 			"name": "mpesa.daraja.reversal.receiver-identifier-type",
@@ -351,8 +348,7 @@
 		{
 			"name": "mpesa.daraja.b2-pochi.party-a",
 			"type": "java.lang.String",
-			"description": "M-Pesa organization shortcode that money is disbursed from in B2Pochi transactions.",
-			"defaultValue": "600000"
+			"description": "M-Pesa organization shortcode that money is disbursed from in B2Pochi transactions."
 		},
 		{
 			"name": "mpesa.daraja.b2-pochi.queue-timeout-url",
@@ -379,14 +375,12 @@
 		{
 			"name": "mpesa.daraja.pull-transactions.shortcode",
 			"type": "java.lang.String",
-			"description": "M-Pesa organization shortcode whose C2B transactions are being pulled for reconciliation.",
-			"defaultValue": "174379"
+			"description": "M-Pesa organization shortcode whose C2B transactions are being pulled for reconciliation."
 		},
 		{
 			"name": "mpesa.daraja.pull-transactions.nominated-number",
 			"type": "java.lang.String",
-			"description": "The Safaricom MSISDN tied to this shortcode's KYC, found on the M-PESA portal - not something you choose arbitrarily. Required for the Pull Transactions API.",
-			"defaultValue": "254722000000"
+			"description": "The Safaricom MSISDN tied to this shortcode's KYC, found on the M-PESA portal - not something you choose arbitrarily. Required for the Pull Transactions API."
 		},
 		{
 			"name": "mpesa.daraja.pull-transactions.callback-url",
@@ -397,7 +391,7 @@
 			"name": "mpesa.daraja.pull-transactions.pull-days",
 			"type": "java.lang.Integer",
 			"description": "Default lookback window (in days) when a query doesn't specify its own dates. Maximum of 2, since Safaricom only retains 48 hours of pullable transaction data.",
-			"defaultValue": 1
+			"defaultValue": 2
 		},
 		{
 			"name": "mpesa.daraja.pull-transactions.offset-value",
@@ -580,7 +574,7 @@
 			"name": "frontend.url",
 			"type": "java.lang.String",
 			"description": "Frontend application URL used for CORS allowed-origins configuration.",
-			"defaultValue": "http://localhost:3000"
+			"defaultValue": "http://localhost:2000"
 		},
 		{
 			"name": "cors.allowed-origin-patterns",
@@ -655,6 +649,106 @@
 			"name": "cloudinary.api-secret",
 			"type": "java.lang.String",
 			"description": "Cloudinary API secret, used to sign the upload of the email pictures. Keep it out of source control. Set with CLOUDINARY_API_SECRET."
+		},
+		{
+			"name": "jwt.public-key",
+			"type": "java.lang.String",
+			"description": "RSA public key that verifies access tokens. Base64 of the X.509 DER bytes. Same value in all six services. Env: JWT_PUBLIC_KEY."
+		},
+		{
+			"name": "console.enabled",
+			"type": "java.lang.Boolean",
+			"description": "Whether the browser console is served at /console. Turn off in production. Env: CONSOLE_ENABLED.",
+			"defaultValue": true
+		},
+		{
+			"name": "mpesa.callback-allowed-ips",
+			"type": "java.lang.String",
+			"description": "Addresses allowed to call the M-Pesa callbacks, comma separated. Safaricom does not sign them, so set this before going live. Env: MPESA_CALLBACK_ALLOWED_IPS.",
+			"defaultValue": ""
+		},
+		{
+			"name": "mpesa.trust-proxy",
+			"type": "java.lang.Boolean",
+			"description": "Whether the caller address is read from X-Forwarded-For when checking the M-Pesa callback allow list. Turn on only behind a proxy you control. Env: MPESA_TRUST_PROXY.",
+			"defaultValue": false
+		},
+		{
+			"name": "mpesa.daraja.base-url",
+			"type": "java.lang.String",
+			"description": "Safaricom address to call. Empty uses the real address for mpesa.daraja.environment. Only a test sets it. Env: MPESA_BASE_URL.",
+			"defaultValue": ""
+		},
+		{
+			"name": "mpesa.daraja.b2c-hakikisha.shortcode",
+			"type": "java.lang.String",
+			"description": "Shortcode used to check the name registered on a phone number. Empty uses the B2C shortcode. Env: MPESA_B2C_HAKIKISHA_SHORTCODE.",
+			"defaultValue": ""
+		},
+		{
+			"name": "mpesa.daraja.b2c-hakikisha.max-checks-per-hour",
+			"type": "java.lang.Integer",
+			"description": "How many name checks may be sent to Safaricom in an hour. Env: MPESA_B2C_HAKIKISHA_MAX_PER_HOUR.",
+			"defaultValue": 20
+		},
+		{
+			"name": "mpesa.daraja.b2c-hakikisha.keep-minutes",
+			"type": "java.lang.Integer",
+			"description": "A found name is kept this long so a repeat check does not ask Safaricom again. 0 keeps nothing. Env: MPESA_B2C_HAKIKISHA_KEEP_MINUTES.",
+			"defaultValue": 10
+		},
+		{
+			"name": "paypal.base-url",
+			"type": "java.lang.String",
+			"description": "PayPal address to call. Empty uses the real address for paypal.environment. Only a test sets it. Env: PAYPAL_BASE_URL.",
+			"defaultValue": ""
+		},
+		{
+			"name": "nowpayments.payout-totp-secret",
+			"type": "java.lang.String",
+			"description": "The secret behind the authenticator code of the NOWPayments payout account, shown beside the QR code when two step sign in was set up. With it, payouts are confirmed by the service itself. Empty means a person confirms them. Env: NOWPAYMENTS_PAYOUT_TOTP_SECRET."
+		},
+		{
+			"name": "exchange-rate.base-url",
+			"type": "java.lang.String",
+			"description": "Address of the exchange rate service. Env: EXCHANGE_RATE_BASE_URL.",
+			"defaultValue": "https://api.frankfurter.dev/v2"
+		},
+		{
+			"name": "reconcile.paypal-approval-window-minutes",
+			"type": "java.lang.Integer",
+			"description": "How long a PayPal deposit may wait for the payer to approve it before a check closes it as not completed.",
+			"defaultValue": 180
+		},
+		{
+			"name": "wallet.limits.per-transaction-usd",
+			"type": "java.lang.String",
+			"description": "The most one withdrawal, transfer or paid request may cost, fee included, in US dollars. Env: WALLET_LIMITS_PER_TRANSACTION_USD.",
+			"defaultValue": "2000"
+		},
+		{
+			"name": "wallet.limits.daily-usd",
+			"type": "java.lang.String",
+			"description": "The most that may leave one wallet in any 24 hours, in US dollars. A person's own limit can only be lower. Env: WALLET_LIMITS_DAILY_USD.",
+			"defaultValue": "5000"
+		},
+		{
+			"name": "wallet.adjustments.direct-limit-usd",
+			"type": "java.lang.String",
+			"description": "The most one staff member may add to or take from a balance alone, in US dollars. Above it a second person must approve. 0 requires approval for every change. Env: WALLET_ADJUSTMENTS_DIRECT_LIMIT_USD.",
+			"defaultValue": "100"
+		},
+		{
+			"name": "wallet.alerts.stuck-minutes",
+			"type": "java.lang.Long",
+			"description": "How long a deposit or withdrawal may stay pending before it is listed as an alert. Env: WALLET_ALERTS_STUCK_MINUTES.",
+			"defaultValue": 60
+		},
+		{
+			"name": "wallet.ledger-check.cron",
+			"type": "java.lang.String",
+			"description": "When the nightly ledger check runs, as a Spring cron expression. Env: WALLET_LEDGER_CHECK_CRON.",
+			"defaultValue": "0 30 3 * * *"
 		}
 	],
 	"hints": [
