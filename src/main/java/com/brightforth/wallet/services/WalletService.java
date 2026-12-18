@@ -243,22 +243,39 @@ public class WalletService {
                 .map(this::mapToTransactionResponse)
                 .collect(Collectors.toList());
 
-        // Calculate totals
-        BigDecimal totalCredits = filteredTransactions.stream()
-                .filter(t -> t.getAmount().compareTo(BigDecimal.ZERO) > 0)
-                .map(TransactionResponse::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        BigDecimal totalDebits = filteredTransactions.stream()
-                .filter(t -> t.getAmount().compareTo(BigDecimal.ZERO) < 0)
-                .map(TransactionResponse::getAmount)
-                .map(BigDecimal::abs)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // Exact figures. Every finished transaction counts the way it really moved the balance (a payment into a
+        // campaign is money out), and the opening and closing balances are worked back from the balance held now.
+        BigDecimal totalCredits = BigDecimal.ZERO;
+        BigDecimal totalDebits = BigDecimal.ZERO;
+        BigDecimal sinceStart = BigDecimal.ZERO;
+        BigDecimal afterEnd = BigDecimal.ZERO;
+        for (Transaction row : allTransactions) {
+            if (row.getStatus() != com.brightforth.wallet.models.enums.TransactionStatus.COMPLETED
+                    || row.getCreatedAt() == null) {
+                continue;
+            }
+            BigDecimal signed = com.brightforth.wallet.utils.TransactionMath.signed(row.getType(), row.getAmount());
+            LocalDate day = row.getCreatedAt().toLocalDate();
+            if (!day.isBefore(request.getFromDate())) {
+                sinceStart = sinceStart.add(signed);
+            }
+            if (day.isAfter(toDate)) {
+                afterEnd = afterEnd.add(signed);
+            }
+            boolean wanted = request.getType() == null || row.getType().name().equals(request.getType());
+            if (wanted && !day.isBefore(request.getFromDate()) && !day.isAfter(toDate)) {
+                if (signed.signum() > 0) {
+                    totalCredits = totalCredits.add(signed);
+                } else {
+                    totalDebits = totalDebits.add(signed.abs());
+                }
+            }
+        }
 
         return new WalletStatementResponse(
                 wallet.getAccountNumber(),
-                wallet.getBalance().subtract(totalCredits).add(totalDebits), // Approximate opening balance
-                wallet.getBalance(),
+                wallet.getBalance().subtract(sinceStart),
+                wallet.getBalance().subtract(afterEnd),
                 totalCredits,
                 totalDebits,
                 request.getFromDate(),

@@ -93,7 +93,24 @@ When the service runs in a sandbox (`APP_ENV` is `sandbox`, `development` or sim
 
 On Stripe's own page in test mode you can also type `4242 4242 4242 4242` with any future expiry and any security code. `4000 0000 0000 9995` is declined for insufficient funds and `4000 0000 0000 0002` is declined outright. Stripe lists more at https://docs.stripe.com/testing.
 
-### Depositing with PayPal
+### History, receipts and statements
+
+The app's History tab and the console's History page list every movement of the wallet, newest first, with the balance each one left behind. They filter by type, status, period and a search for a note, reference or amount, and a row opens a receipt that can be copied. A statement for any period shows the exact opening balance, money in, money out and closing balance, and downloads as a CSV file. The opening and closing figures are worked back from the balance the wallet holds now, so a statement for one month closes on exactly the figure the next month opens with.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/transactions/search` | `type` (one, or several separated by commas), `status`, `from`, `to`, `q`, `page`, `size` |
+| `GET /api/v1/transactions/{id}` | One transaction for a receipt. Someone else's is not found |
+| `GET /api/v1/wallet/statement/export` | `from` and optional `to`. Returns the statement and the CSV text |
+| `POST /api/v1/wallet/statement` | The older statement call. It now uses the same exact figures |
+
+### Price check before you confirm
+
+Before money moves, the app asks `POST /api/v1/wallet/quote` with the type (`DEPOSIT`, `WITHDRAWAL` or `TRANSFER`), the provider, the amount and the currency. The answer uses the same rates and commission as the real payment: what the other side receives, the fee, what the wallet pays in total, the rate, when it arrives, and whether the balance is enough. Nothing is saved or moved by asking.
+
+### Display currency
+
+A person can choose a currency to see their balance in (`PUT /api/v1/wallet/preferred-currency`, rates from `GET /api/v1/wallet/rates`). It is only a view. Every balance and record stays in US dollars.
 
 <img src="docs/assets/seq-paypal.svg" width="100%" alt="Sequence: deposit with PayPal">
 
@@ -349,6 +366,7 @@ The `Dockerfile` builds a runnable image. Examples for Fly.io, Render, Railway a
 |---|---|
 | The service stops at start with `INTERNAL_API_KEY must be at least 32 characters` | Copy the key from the auth service's `.env` |
 | `release version 21 not supported` | Run Maven with JDK 21, not a newer default |
+| A statement total looks different from an older one | Statements now count a payment into a campaign as money out and work the opening balance back from the real balance, so older figures that counted it as money in were wrong |
 | The Cards screen shows no test cards | Test cards need a sandbox deployment and a Stripe test key. Check `APP_ENV` and that `STRIPE_SECRET_KEY` starts with `sk_test_`. `GET /api/v1/wallet/stripe/card-setup/mode` says what the service decided |
 | A provider answers 400 on deposit | That provider's keys or callback address are missing. Check `.env` and `PUBLIC_URL`. `GET /api/v1/wallet/providers` and the log at start up show which providers are ready |
 | A crypto withdrawal stays `PENDING` | NOWPayments is waiting for its confirmation code. Set `NOWPAYMENTS_PAYOUT_TOTP_SECRET` so the service sends it, and check the payout login in `.env` |

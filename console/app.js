@@ -8,6 +8,18 @@ const rowCard = r => h('div', {class: 'card'}, h('span', {class: 'pill'}, r.stat
 const history = async (path, none) => { const rows = data(await api('wallet', 'GET', path)) || []; return rows.length ? rows.map(rowCard) : [empty(none)]; };
 
 let cardSession = null;
+const HIST = {type: '', status: '', q: '', from: '', to: '', page: 0};
+const when = at => (at ? new Date(at).toLocaleString() : '');
+const signedUsd = n => (n < 0 ? '-' : '+') + money(Math.abs(n), 'USD');
+const receiptText = e => ['Brightforth receipt', 'Transaction: ' + e.id, 'Type: ' + e.type, 'Status: ' + e.status, 'Amount: ' + signedUsd(e.amount), 'Date: ' + when(e.createdAt),
+  e.description ? 'Details: ' + e.description : '', e.reference ? 'Reference: ' + e.reference : '', e.providerReference ? 'Provider reference: ' + e.providerReference : '',
+  e.balanceAfter != null ? 'Balance after: ' + money(e.balanceAfter, 'USD') : ''].filter(Boolean).join('\n');
+const entryCard = e => h('div', {class: 'card', style: 'cursor:pointer', onclick: () => attempt(async () => {
+    const v = await dialog('Receipt', {pre: receiptText(e), ok: 'Copy receipt', cancel: 'Close'});
+    if (v) { await navigator.clipboard.writeText(receiptText(e)); toast('Receipt copied'); }
+  })},
+  h('span', {class: 'pill'}, e.status || ''), ' ', h('b', {}, signedUsd(e.amount)),
+  h('div', {class: 'muted'}, [e.type, e.description, when(e.createdAt)].filter(Boolean).join('  ') + (e.balanceAfter != null ? '   Balance after ' + money(e.balanceAfter, 'USD') : '')));
 const cardName = b => ({visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express'}[String(b || '').toLowerCase()] || (b ? b[0].toUpperCase() + b.slice(1) : 'Card'));
 const CARDS = '/api/v1/wallet/stripe/cards';
 const SETUP = '/api/v1/wallet/stripe/card-setup';
@@ -15,10 +27,16 @@ const SETUP = '/api/v1/wallet/stripe/card-setup';
 boot('wallet', [
   {title: 'Balance', sub: 'Your wallet. The first visit opens it. Every balance is in US dollars.', render: async () => {
     const w = data(await api('wallet', 'GET', '/api/v1/wallet'));
-    return [h('div', {class: 'balance'}, 'Available balance', h('b', {}, money(w.balance, w.currency))),
+    const rates = (data(await api('wallet', 'GET', '/api/v1/wallet/rates')) || {}).rates || {};
+    const pref = w.preferredCurrency || 'USD';
+    return [h('div', {class: 'balance'}, 'Available balance', h('b', {}, money(w.balance, w.currency)),
+        pref !== 'USD' && rates[pref] ? h('div', {class: 'muted'}, 'About ' + money(w.balance * rates[pref], pref)) : false),
       h('div', {class: 'card'}, h('div', {}, 'Account number: ' + w.accountNumber),
         h('div', {class: 'muted'}, w.frozen || w.isFrozen ? 'This wallet is frozen.' : 'Active'),
-        h('div', {class: 'muted'}, 'M-Pesa: ' + (w.mpesaPhoneNumber || 'not linked') + '   PayPal: ' + (w.paypalEmail || 'not linked') + '   Card: ' + (w.hasSavedCard ? w.cardBrand + ' ' + w.cardLast4 : 'none')))];
+        h('div', {class: 'muted'}, 'M-Pesa: ' + (w.mpesaPhoneNumber || 'not linked') + '   PayPal: ' + (w.paypalEmail || 'not linked') + '   Card: ' + (w.hasSavedCard ? w.cardBrand + ' ' + w.cardLast4 : 'none'))),
+      form('Display currency', [{name: 'currency', label: 'Show my balance in', options: ['USD', ...Object.keys(rates).filter(c => c !== 'USD').sort()], value: pref}], 'Save', async v => {
+        await api('wallet', 'PUT', '/api/v1/wallet/preferred-currency', {currency: v.currency}); toast('Display currency changed. Your money is still kept in USD.'); refresh();
+      })];
   }},
   {title: 'Deposit', sub: 'Pay in with M-Pesa, card, PayPal, Flutterwave or crypto. Each needs its keys in .env.', render: () =>
     form('Deposit', [{name: 'provider', label: 'Provider', hint: PROVIDERS.join(', '), value: 'STRIPE'}, {name: 'amount', label: 'Amount (KES for M-Pesa, USD for the others)', type: 'number', value: '10'},
@@ -51,7 +69,28 @@ boot('wallet', [
       await confirmed(h => api('wallet', 'POST', '/api/v1/wallet/transfer', body, h));
       toast('Sent'); show(0);
     })},
-  {title: 'History', sub: 'Every movement on your wallet.', render: () => history('/api/v1/transactions/history', 'Nothing yet.')},
+  {title: 'History', sub: 'Every movement on your wallet with the balance after each one. Click a row for its receipt.', render: async () => {
+    const qs = new URLSearchParams({page: HIST.page, size: 30});
+    for (const k of ['type', 'status', 'q', 'from', 'to']) if (HIST[k]) qs.set(k, HIST[k]);
+    const r = data(await api('wallet', 'GET', '/api/v1/transactions/search?' + qs));
+    const filters = form('Filter', [
+      {name: 'type', label: 'Type (a withdrawal is DISBURSEMENT)', options: ['', 'DEPOSIT', 'DISBURSEMENT', 'WITHDRAWAL', 'TRANSFER', 'PAYMENT', 'REFUND'], value: HIST.type},
+      {name: 'status', label: 'Status', options: ['', 'COMPLETED', 'PENDING', 'FAILED', 'CANCELLED'], value: HIST.status},
+      {name: 'q', label: 'Search', hint: 'Note, reference or amount', value: HIST.q},
+      {name: 'from', label: 'From', type: 'date', value: HIST.from}, {name: 'to', label: 'To', type: 'date', value: HIST.to}], 'Apply', async v => {
+      Object.assign(HIST, {type: v.type, status: v.status, q: v.q.trim(), from: v.from, to: v.to, page: 0}); refresh();
+    });
+    const statement = form('Statement', [{name: 'from', label: 'First day', type: 'date'}, {name: 'to', label: 'Last day (empty means today)', type: 'date'}], 'Download CSV', async v => {
+      if (!v.from) throw new Error('Choose the first day');
+      const s = data(await api('wallet', 'GET', '/api/v1/wallet/statement/export?from=' + v.from + (v.to ? '&to=' + v.to : '')));
+      const a = h('a', {href: URL.createObjectURL(new Blob([s.csv], {type: 'text/csv'})), download: s.filename});
+      document.body.append(a); a.click(); a.remove();
+      toast('Saved ' + s.filename + '. Opening ' + money(s.statement.openingBalance, 'USD') + ', closing ' + money(s.statement.closingBalance, 'USD'));
+    });
+    const pager = h('div', {class: 'row'}, HIST.page > 0 ? btn('Newer', async () => { HIST.page--; refresh(); }, 'alt') : false,
+      r.hasMore ? btn('Older', async () => { HIST.page++; refresh(); }, 'alt') : false);
+    return [filters, statement, ...(r.items.length ? r.items.map(entryCard) : [empty('Nothing matches these filters.')]), pager];
+  }},
   {title: 'Providers', sub: 'Which payment providers this server has keys for.', render: async () => {
     const s = data(await api('wallet', 'GET', '/api/v1/wallet/providers'));
     return (s.providers || []).map(r => h('div', {class: 'card'}, h('b', {}, r.label),

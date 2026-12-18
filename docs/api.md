@@ -194,6 +194,15 @@ Generated from the controllers. Every `/api/v1` route expects `Authorization: Be
 | `GET` | `/api/v1/wallet/stripe/card-setup/checkout/{sessionId}` |
 | `POST` | `/api/v1/wallet/stripe/card-setup/simulate` |
 
+## Statement Controller
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/transactions/search` |
+| `GET` | `/api/v1/transactions/{id}` |
+| `GET` | `/api/v1/wallet/statement/export` |
+| `POST` | `/api/v1/wallet/quote` |
+
 ## Transaction Controller
 
 | Method | Path |
