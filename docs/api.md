@@ -182,6 +182,14 @@ Generated from the controllers. Every `/api/v1` route expects `Authorization: Be
 |---|---|
 | `POST` | `/api/v1/wallet/phone-owner/check` |
 
+## Platform Health Controller
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/admin/finance/provider-stats` |
+| `GET` | `/api/v1/admin/finance/ledger-check` |
+| `POST` | `/api/v1/admin/finance/ledger-check/run` |
+
 ## Provider Balance Controller
 
 | Method | Path |

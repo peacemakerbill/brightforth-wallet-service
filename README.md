@@ -144,6 +144,14 @@ Finance staff can change a wallet balance by hand, for a duplicate charge or a w
 
 `GET /api/v1/admin/wallet/alerts` lists what needs attention: deposits and withdrawals still pending after `WALLET_ALERTS_STUCK_MINUTES` (60 by default), adjustments waiting for a second person, frozen wallets, and provider balance checks that failed or are over a day old. The app shows them in the Alerts tab, next to Wallets (find, freeze, ask for an adjustment), Adjustments and Providers (what each provider holds, with a Check now button).
 
+### Ledger check and provider statistics
+
+A wallet starts at zero, so its balance should equal the sum of its finished transactions. The ledger check adds them up for every wallet and lists the ones that differ by a cent or more, largest first, and the ones below zero. It only reads. It runs every night at 03:30 (`WALLET_LEDGER_CHECK_CRON`) and when finance presses Run the check now, and the alerts mention the last result. A difference is something to look at, not something the service repairs: it can mean a balance changed without a matching transaction, or an older record stored differently.
+
+`GET /api/v1/admin/finance/provider-stats?days=7` counts, for each provider and for deposits and withdrawals separately, how many started, succeeded, failed and are still pending, the success rate of those that finished, how long the oldest pending one has waited, and the most common failure reason. It counts records, not money, because deposits and withdrawals are kept in different currencies.
+
+Pending deposits and withdrawals are also asked about with their provider automatically every 10 minutes. M-Pesa withdrawals answer by callback, so those are only flagged in the log and listed under Alerts.
+
 ### Depositing with mobile money
 
 <img src="docs/assets/seq-flutterwave.svg" width="100%" alt="Sequence: deposit with mobile money through Flutterwave">
@@ -321,6 +329,7 @@ Settings are read from environment variables, or from `.env` in the project root
 | `WALLET_LIMITS_DAILY_USD` | no | `5000` | The most that may leave one wallet in any 24 hours, in US dollars. A person's own limit can only be lower |
 | `WALLET_ADJUSTMENTS_DIRECT_LIMIT_USD` | no | `100` | The most one staff member may add to or take from a balance alone. Above it a second person must approve. Set `0` to require approval for every change |
 | `WALLET_ALERTS_STUCK_MINUTES` | no | `60` | How long a deposit or withdrawal may stay pending before it is listed as an alert |
+| `WALLET_LEDGER_CHECK_CRON` | no | `0 30 3 * * *` | When the nightly ledger check runs, as a Spring cron expression |
 
 The provider variables are listed in [`.env.example`](.env.example), grouped by provider. Each callback address can be set on its own (for example `MPESA_B2C_RESULT_URL`) when it must differ from the one built from `PUBLIC_URL`.
 
@@ -359,6 +368,8 @@ Every route is listed in [docs/api.md](docs/api.md). A Postman collection is in 
 | `GET` | `/api/v1/wallet/topups` | My scheduled card top-ups. `POST` adds one |
 | `GET` | `/api/v1/admin/finance/reports/summary` | Totals (finance) |
 | `GET` | `/api/v1/admin/wallet/alerts` | What needs attention (finance) |
+| `GET` | `/api/v1/admin/finance/provider-stats` | How each provider has been doing (finance) |
+| `POST` | `/api/v1/admin/finance/ledger-check/run` | Check that every balance matches its transactions. `GET /ledger-check` returns the last result (finance) |
 | `POST` | `/api/v1/admin/wallet/adjustment-requests` | Ask for a balance change. `GET` lists them, `/{id}/approve` and `/{id}/reject` decide (finance) |
 | `GET` | `/api/v1/admin/reconciliation/pending` | Payments waiting for a decision (finance) |
 

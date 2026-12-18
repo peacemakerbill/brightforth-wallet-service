@@ -268,6 +268,17 @@ boot('wallet', [
     return list.length ? list.map(x => h('div', {class: 'card'}, h('b', {}, x.displaySummary), x.amount != null ? ' ' + money(x.amount, 'USD') : false,
       h('div', {class: 'muted'}, 'Waiting ' + x.minutesPending + ' minutes. Reference ' + x.reference + (x.resolutionMessage ? '. ' + x.resolutionMessage : '')))) : [empty('Nothing is waiting.')];
   }},
+  {title: 'Platform', admin: true, roles: ['FINANCE'], sub: 'How each provider has been doing over the last 7 days, and whether every balance is explained by its transactions.', render: async () => {
+    const stats = data(await api('wallet', 'GET', '/api/v1/admin/finance/provider-stats?days=7')) || [];
+    const last = data(await api('wallet', 'GET', '/api/v1/admin/finance/ledger-check'));
+    const has = last && last.checkedAt;
+    return [h('div', {class: 'card'}, h('b', {}, 'Ledger check'),
+        h('div', {class: 'muted'}, !has ? 'Not run since the service started. It also runs every night.' : last.wallets + ' wallets and ' + last.transactions + ' transactions checked ' + when(last.checkedAt) + '. ' + (last.mismatches ? last.mismatches + ' do not match.' : 'Every balance matches its transactions.') + (last.negative ? ' ' + last.negative + ' negative.' : '')),
+        ...(has ? last.items.map(i => h('div', {}, i.accountNumber + ': balance ' + money(i.balance, 'USD') + ', transactions ' + money(i.transactions, 'USD') + ', difference ' + money(i.difference, 'USD'))) : []),
+        h('div', {class: 'row'}, btn('Run the check now', async () => { await api('wallet', 'POST', '/api/v1/admin/finance/ledger-check/run', {}); toast('Checked'); refresh(); }, 'alt'))),
+      ...(stats.length ? stats.map(r => h('div', {class: 'card'}, h('b', {}, r.provider + ' ' + (r.kind === 'DEPOSIT' ? 'deposits' : 'withdrawals')),
+        h('div', {class: 'muted'}, [r.total + ' started', r.success + ' succeeded', r.failed + ' failed', r.pending + ' pending'].join(', ') + (r.successRate != null ? '. Success rate ' + r.successRate + '%' : '') + (r.oldestPendingMinutes != null ? '. Oldest pending ' + r.oldestPendingMinutes + ' minutes' : '') + (r.commonFailure ? '. Most common failure: ' + r.commonFailure : '')))) : [empty('Nothing started in the last 7 days.')])];
+  }},
   {title: 'Creditor payouts', admin: true, roles: ['FINANCE'], sub: 'Record money paid to the creditor of a debt campaign.', render: () =>
     form('Record a creditor payout', [{name: 'campaignId', label: 'Campaign ID'}, {name: 'reference', label: 'Payment reference'}, {name: 'amount', label: 'Amount in USD', type: 'number'}], 'Record', async v => {
       const r = await api('wallet', 'POST', `/api/v1/admin/creditor-payouts/${encodeURIComponent(v.campaignId)}`, {reference: v.reference, amount: Math.round(parseFloat(v.amount) * 100)});

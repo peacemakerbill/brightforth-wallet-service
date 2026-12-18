@@ -29,14 +29,16 @@ public class AdminAlertService {
     private final MongoTemplate mongo;
     private final AdjustmentRequestRepository adjustments;
     private final GatewayBalanceSnapshotService snapshots;
+    private final LedgerCheckService ledger;
     private final long stuckMinutes;
 
     public AdminAlertService(MongoTemplate mongo, AdjustmentRequestRepository adjustments,
-                             GatewayBalanceSnapshotService snapshots,
+                             GatewayBalanceSnapshotService snapshots, LedgerCheckService ledger,
                              @Value("${wallet.alerts.stuck-minutes:60}") long stuckMinutes) {
         this.mongo = mongo;
         this.adjustments = adjustments;
         this.snapshots = snapshots;
+        this.ledger = ledger;
         this.stuckMinutes = stuckMinutes;
     }
 
@@ -72,6 +74,18 @@ public class AdminAlertService {
             out.add(new Alert("INFO", "FROZEN_WALLETS", frozen + (frozen == 1 ? " wallet is frozen" : " wallets are frozen"),
                     "Money cannot move in or out of them. Open Wallets to review."));
         }
+        ledger.last().ifPresent(r -> {
+            if (r.mismatches() > 0) {
+                out.add(new Alert("WARNING", "LEDGER_MISMATCH",
+                        r.mismatches() == 1 ? "1 wallet does not match its transactions" : r.mismatches() + " wallets do not match their transactions",
+                        "Checked " + r.checkedAt().toString().replace('T', ' ').substring(0, 16) + ". Open Platform to see which and by how much."));
+            }
+            if (r.negative() > 0) {
+                out.add(new Alert("WARNING", "NEGATIVE_BALANCES",
+                        r.negative() == 1 ? "1 wallet has a negative balance" : r.negative() + " wallets have a negative balance",
+                        "A balance should never go below zero. Open Platform to find it."));
+            }
+        });
         for (GatewayBalanceSnapshotResponse s : snapshots.getLatestSavedBalances()) {
             if ("ERROR".equalsIgnoreCase(s.getStatus())) {
                 out.add(new Alert("WARNING", "GATEWAY_CHECK_FAILED", s.getProvider() + " balance check failed",

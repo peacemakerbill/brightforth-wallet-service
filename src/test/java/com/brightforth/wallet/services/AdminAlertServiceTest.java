@@ -27,6 +27,7 @@ class AdminAlertServiceTest {
     private MongoTemplate mongo;
     private AdjustmentRequestRepository adjustments;
     private GatewayBalanceSnapshotService snapshots;
+    private LedgerCheckService ledger;
     private AdminAlertService service;
 
     @BeforeEach
@@ -34,7 +35,8 @@ class AdminAlertServiceTest {
         mongo = mock(MongoTemplate.class);
         adjustments = mock(AdjustmentRequestRepository.class);
         snapshots = mock(GatewayBalanceSnapshotService.class);
-        service = new AdminAlertService(mongo, adjustments, snapshots, 60);
+        ledger = mock(LedgerCheckService.class);
+        service = new AdminAlertService(mongo, adjustments, snapshots, ledger, 60);
     }
 
     private static GatewayBalanceSnapshotResponse snapshot(String provider, String status, String message, LocalDateTime at) {
@@ -69,6 +71,23 @@ class AdminAlertServiceTest {
     void frozenWalletsAreCounted() {
         when(mongo.count(any(Query.class), eq(Wallet.class))).thenReturn(3L);
         assertEquals("3 wallets are frozen", service.current(NOW).get(0).title());
+    }
+
+    @Test
+    void aLedgerCheckThatFoundDifferencesIsReported() {
+        when(ledger.last()).thenReturn(java.util.Optional.of(
+                new LedgerCheckService.Result(NOW, 10, 40, 3, 1, List.of())));
+        List<AdminAlertService.Alert> alerts = service.current(NOW);
+        assertEquals(2, alerts.size());
+        assertEquals("3 wallets do not match their transactions", alerts.get(0).title());
+        assertEquals("1 wallet has a negative balance", alerts.get(1).title());
+    }
+
+    @Test
+    void aCleanLedgerCheckRaisesNothing() {
+        when(ledger.last()).thenReturn(java.util.Optional.of(
+                new LedgerCheckService.Result(NOW, 10, 40, 0, 0, List.of())));
+        assertTrue(service.current(NOW).isEmpty());
     }
 
     @Test
