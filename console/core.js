@@ -154,6 +154,66 @@ function form(title, fields, button, submit) {
 const btn = (text, fn, cls = '') => h('button', {class: 'btn ' + cls, type: 'button', onclick: () => attempt(fn)}, text);
 const empty = text => h('div', {class: 'card muted'}, text);
 
+// Social sign-in. The browser leaves for the provider and comes back to this page with ?bf_ticket=... (or ?bf_error=...).
+const SOCIAL_NAMES = {google: 'Google', facebook: 'Facebook', github: 'GitHub', apple: 'Apple'};
+const signupFields = (k = {}) => [
+  {name: 'firstName', label: 'First name', value: k.firstName}, {name: 'middleName', label: 'Middle name (optional)'},
+  {name: 'lastName', label: 'Last name', value: k.lastName}, {name: 'dateOfBirth', label: 'Date of birth (optional)', type: 'date'},
+  {name: 'phone', label: 'Phone', hint: '254712345678'}, {name: 'country', label: 'Country code', value: 'KE'},
+  {name: 'address1', label: 'Address line 1'}, {name: 'address2', label: 'Address line 2 (optional)'},
+  {name: 'city', label: 'City or town'}, {name: 'region', label: 'County, state or province'}, {name: 'postalCode', label: 'Postal code (optional)'}];
+const sha256Hex = async s => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), b => b.toString(16).padStart(2, '0')).join('');
+async function socialStart(provider) {
+  if (!crypto.subtle) throw new Error('Social sign-in needs this page on localhost or https');
+  const verifier = uid() + uid();
+  try { sessionStorage.setItem('bf.verifier', verifier); } catch { throw new Error('This browser blocks storage, so the sign-in cannot continue'); }
+  const back = location.origin + location.pathname;
+  location.href = url('auth', `/api/v1/auth/social/${provider}/start?challenge=${await sha256Hex(verifier)}&returnTo=${encodeURIComponent(back)}`);
+}
+async function socialFinish(proof) {
+  let extra = {};
+  for (;;) {
+    try {
+      const r = await api('auth', 'POST', '/api/v1/auth/social/finish', {...proof, ...extra});
+      if (r.signup) {
+        const v = await dialog('Finish creating your account', {text: `Creating an account for ${r.signup.email}.`, fields: signupFields(r.signup), ok: 'Create account'});
+        if (!v) return false;
+        extra = {details: Object.fromEntries(Object.entries(v).filter(([, x]) => x !== ''))};
+        continue;
+      }
+      adopt(r);
+      return true;
+    } catch (e) {
+      if (e.status !== 428) throw e;
+      const code = await askOne('Two-factor code', 'Code from your authenticator app', {text: e.message});
+      if (!code) return false;
+      extra = {details: {code}};
+    }
+  }
+}
+/** Called on every load: finishes a sign-in the provider sent us back from. True when the person is now signed in. */
+async function socialReturn() {
+  const q = new URLSearchParams(location.search), ticket = q.get('bf_ticket'), error = q.get('bf_error');
+  if (!ticket && !error) return false;
+  history.replaceState(null, '', location.pathname);
+  if (error) { toast(error); return false; }
+  let verifier = null;
+  try { verifier = sessionStorage.getItem('bf.verifier'); sessionStorage.removeItem('bf.verifier'); } catch {}
+  if (!verifier) { toast('That sign-in was started in another window. Start it again here.'); return false; }
+  let done = false;
+  await attempt(async () => { done = await socialFinish({verifier, ticket}); });
+  return done;
+}
+function socialButtons() {
+  const box = h('div', {});
+  api('auth', 'GET', '/api/v1/auth/social/providers').then(list => {
+    box.replaceChildren(...(list.length
+      ? [h('h4', {}, 'Or continue with'), h('div', {class: 'row'}, list.map(x => btn(SOCIAL_NAMES[x] || x, () => socialStart(x), 'alt')))]
+      : [h('p', {class: 'muted'}, 'No social sign-in is set up yet. Add a provider\'s keys to the auth service .env file, as its README describes.')]));
+  }).catch(() => {});
+  return box;
+}
+
 let TABS = [], current = 0, cleanup = null;
 async function show(i) {
   if (cleanup) { cleanup(); cleanup = null; }
@@ -245,6 +305,7 @@ function loginScreen(start) {
   document.getElementById('main').replaceChildren(
     h('h2', {}, 'Sign in'), h('p', {class: 'sub'}, 'Use your Brightforth account. Accounts are created by the auth service on port 9101.'),
     box,
+    socialButtons(),
     h('div', {class: 'row'}, btn('Resend activation link', async () => {
       const email = await askOne('Resend activation link', 'Email or username', {ok: 'Send the link'});
       if (email) toast((await api('auth', 'POST', '/api/v1/auth/activation/resend', {email})).message);
@@ -258,6 +319,8 @@ async function boot(service, tabs) {
   document.title = service + ' console | Brightforth';
   document.getElementById('links').replaceChildren(...Object.keys(PORTS).flatMap(s => [h('a', {href: consoleUrl(s)}, s === 'ai' ? 'AI' : s)]));
   const start = () => { document.body.classList.remove('signedout'); watchPrompts(); show(0); };
+  document.body.classList.add('signedout');
+  if (await socialReturn()) return start();
   if (store.token) {
     try { store.user = await api('auth', 'GET', '/api/v1/auth/me'); return start(); } catch { store.token = null; }
   }
