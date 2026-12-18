@@ -52,7 +52,7 @@ public final class EmailTemplates {
 
     private static String load(String file) {
         return CACHE.computeIfAbsent(file, name -> {
-            try (var in = new ClassPathResource(FOLDER + name).getInputStream()) {
+            try (var in = new ClassPathResource(FOLDER + name, EmailTemplates.class.getClassLoader()).getInputStream()) {
                 return new String(in.readAllBytes(), StandardCharsets.UTF_8);
             } catch (IOException e) {
                 throw new UncheckedIOException("Email template " + FOLDER + name + " is missing", e);

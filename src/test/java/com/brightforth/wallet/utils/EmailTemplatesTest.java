@@ -46,6 +46,7 @@ class EmailTemplatesTest {
             assertTrue(html.contains("Payment Gateway"), page);
             assertTrue(html.contains("help@example.com"), page);
             assertTrue(html.contains("Brightforth"), page);
+            assertTrue(html.contains("cid:brightforth-logo"), page);
         }
     }
 
