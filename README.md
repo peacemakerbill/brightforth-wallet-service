@@ -11,6 +11,7 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 ## Contents
 
 - [What it does](#what-it-does)
+- [How it works](#how-it-works)
 - [Getting started](#getting-started)
 - [Configuration](#configuration)
 - [Providers](#providers)
@@ -34,6 +35,64 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 - Finance tools: reports, gateway balances, manual credits and debits with a reason on record, exchange rates, and M-Pesa balance, status, reversal and pull queries
 - Settings that staff change at runtime are stored encrypted in MongoDB and applied before `.env`
 - Internal ledger routes used by the funding service for contributions, releases, refunds and creditor payouts
+
+<img src="docs/assets/divider.svg" width="100%" alt="">
+
+## How it works
+
+Every person has one wallet, held in US dollars. Money comes in through a provider, may be held in escrow for a campaign, and goes out through a provider again. Staff in the `ADMIN` and `FINANCE` roles do not hold wallets.
+
+### Depositing with M-Pesa
+
+<img src="docs/assets/seq-stk.svg" width="100%" alt="Sequence: deposit with an M-Pesa STK push">
+
+A deposit is `PENDING` until the provider says otherwise, then `SUCCESS` or `FAILED`. Safaricom sometimes never sends its callback, so a sweeper checks pending payments and asks Safaricom what happened. A payment that cannot be matched on its own goes to the finance reconciliation list for a person to approve or reject.
+
+Currency conversion uses the Frankfurter rate, and the rate that was used stays on the deposit so the books can always be checked later.
+
+### Withdrawing
+
+<img src="docs/assets/seq-withdraw.svg" width="100%" alt="Sequence: withdraw to M-Pesa with a name check">
+
+Before any money leaves, the person confirms their password again. The registered name for the M-Pesa number is shown beside the box (B2C Hakikisha), so a mistyped number is caught before it costs anything. The wallet is debited first and credited back if the payment fails.
+
+### Paying a paybill number
+
+<img src="docs/assets/seq-paybill.svg" width="100%" alt="Sequence: a paybill payment and the name check">
+
+### How the funding service uses the wallet
+
+<img src="docs/assets/seq-ledger.svg" width="100%" alt="Sequence: contribute, settle, release and refund through the internal ledger">
+
+Campaign money sits in an escrow account of its own and never mixes with anyone's wallet. Only the funding service calls these routes, with the shared internal key. They must never be exposed to the internet.
+
+### Statuses
+
+| Record | Statuses |
+|---|---|
+| Deposit | `PENDING`, `SUCCESS`, `FAILED` |
+| Disbursement (withdrawal) | `PENDING`, `SUCCESS`, `FAILED` |
+| Transfer between wallets | `PENDING`, `SUCCESS`, `FAILED` |
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING
+    PENDING --> SUCCESS : provider confirms
+    PENDING --> FAILED : provider refuses or times out
+    PENDING --> SUCCESS : finance approves after review
+    PENDING --> FAILED : finance rejects after review
+```
+
+### Callbacks
+
+| Address | Called by |
+|---|---|
+| `/payments/stk-callback` | Safaricom, with the result of an STK push |
+| `/payments/c2b-validation` and `/payments/c2b-confirmation` | Safaricom, for paybill payments |
+| `/payments/mpesa/b2c/result` | Safaricom, with the result of a withdrawal |
+| `/payments/stripe/webhook`, `/payments/paypal/webhook` | Stripe and PayPal |
+
+The STK push and paybill callbacks avoid the word `mpesa` in their address, because Safaricom refuses it there. Provider settings are kept encrypted in MongoDB and are changed through `/internal/settings`.
 
 ## Getting started
 
