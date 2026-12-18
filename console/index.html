@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>if (location.pathname === '/console') location.replace('/console/' + location.search + location.hash);</script>
 <title>Brightforth console</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%221024%22%20height%3D%221024%22%20viewBox%3D%220%200%201024%201024%22%3E%3Crect%20width%3D%221024%22%20height%3D%221024%22%20rx%3D%22246%22%20fill%3D%22%23FF5A36%22/%3E%3Cg%20transform%3D%22translate%28163.83999999999997%20163.83999999999997%29%20scale%286.9632000000000005%29%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20stroke%3D%22%23FFC2B5%22%20stroke-width%3D%2214%22%20d%3D%22M15%2029L36%2050L15%2071%22/%3E%3Cpath%20stroke%3D%22%23FFFFFF%22%20stroke-width%3D%2218%22%20d%3D%22M49%2016L83%2050L49%2084%22/%3E%3C/g%3E%3C/svg%3E">
-<link rel="stylesheet" href="/console/console.css">
+<link rel="stylesheet" href="console.css">
 </head>
 <body>
 <header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 210" style="height:38px;width:auto;margin:-8px 0 -8px -10px" role="img" aria-label="Brightforth">
@@ -19,7 +20,7 @@
   <aside><b>API traffic</b><div id="log"></div></aside>
 </div>
 <div id="toast"></div>
-<script src="/console/core.js"></script>
-<script src="/console/app.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

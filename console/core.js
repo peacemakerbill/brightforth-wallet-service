@@ -1,7 +1,10 @@
 // Shared console runtime: session, API calls with a traffic log, and small UI helpers.
-const PORTS = {auth: 9101, social: 9102, messenger: 9103, funding: 9104, wallet: 9105, ai: 9106};
+const PORTS = {auth: 9101, social: 9102, messenger: 9103, funding: 9104, wallet: 9105, ai: 9106, hakikisha: 9110};
 const host = location.hostname || 'localhost';
 const url = (svc, path) => `${location.protocol}//${host}:${PORTS[svc]}${path}`;
+// Behind a service the page lives under /console. Served on its own (python3 -m http.server) it is at the root, on the service port plus 100.
+const SERVED_BY_SERVICE = location.pathname.startsWith('/console');
+const consoleUrl = svc => SERVED_BY_SERVICE ? url(svc, '/console/') : `${location.protocol}//${host}:${PORTS[svc] + 100}/`;
 const store = {
   get token() { try { return sessionStorage.getItem('bf.token'); } catch { return this._t || null; } },
   set token(v) { this._t = v; try { v ? sessionStorage.setItem('bf.token', v) : sessionStorage.removeItem('bf.token'); } catch {} },
@@ -57,6 +60,27 @@ function toast(msg) {
   t.textContent = msg; t.classList.add('show');
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
 }
+// A dialog in the page, in place of the browser's own prompt and alert boxes. Resolves with the typed values, or null when closed.
+function dialog(title, {text = '', fields = [], pre = null, ok = 'Continue', cancel = 'Cancel'} = {}) {
+  return new Promise(resolve => {
+    let m;
+    const onKey = e => { if (e.key === 'Escape') close(null); };
+    const close = v => { document.removeEventListener('keydown', onKey); m.remove(); resolve(v); };
+    const f = h('form', {class: 'sheet'}, h('h3', {}, title), text ? h('p', {class: 'muted'}, text) : null, pre ? h('pre', {}, pre) : null, fields.map(field),
+      h('div', {class: 'row'}, h('button', {class: 'btn', type: 'submit'}, ok),
+        cancel ? h('button', {class: 'btn alt', type: 'button', onclick: () => close(null)}, cancel) : null));
+    f.addEventListener('submit', ev => { ev.preventDefault(); close(Object.fromEntries(new FormData(f))); });
+    m = h('div', {class: 'modal', onclick: ev => { if (ev.target === m) close(null); }}, f);
+    document.addEventListener('keydown', onKey);
+    document.body.append(m);
+    (f.querySelector('input, select, textarea') || f.querySelector('button')).focus();
+  });
+}
+async function askOne(title, label, {text = '', type = 'text', ok = 'Continue'} = {}) {
+  const v = await dialog(title, {text, fields: [{name: 'value', label, type}], ok});
+  const x = v && v.value.trim();
+  return x ? x : null;
+}
 const SECRET_KEYS = /password|token|idNumber/i;
 const redact = v => JSON.parse(JSON.stringify(v ?? null), (k, x) => SECRET_KEYS.test(k) && x ? '***' : x);
 function logCall(method, path, status, req, res) {
@@ -91,10 +115,10 @@ async function confirmed(fn) {
   try { return await fn({}); }
   catch (e) {
     if (e.status !== 428) throw e;
-    const password = prompt('Confirm it is you. Your password:');
-    if (password == null) throw new Error('Cancelled');
-    const code = prompt('Authenticator code (leave empty if you do not use one):') || '';
-    const r = await api('auth', 'POST', '/api/v1/auth/security/confirm', {password, code});
+    const v = await dialog('Confirm it is you', {text: 'This change needs your password again.', ok: 'Confirm',
+      fields: [{name: 'password', label: 'Password', type: 'password'}, {name: 'code', label: 'Authenticator code', hint: 'Leave empty if you do not use one'}]});
+    if (!v) throw new Error('Cancelled');
+    const r = await api('auth', 'POST', '/api/v1/auth/security/confirm', {password: v.password, code: (v.code || '').trim()});
     return await fn({'X-Confirm-Token': r.token});
   }
 }
@@ -149,7 +173,7 @@ function renderNav() {
   const item = (t, i) => h('button', {class: i === current ? 'on' : '', onclick: () => show(i)}, t.title);
   nav.replaceChildren(...tabs.flatMap((t, i) => t.admin && !tabs[i - 1]?.admin ? [h('h4', {}, 'Admin'), item(t, i)] : [item(t, i)]));
   const who = document.getElementById('who');
-  who.replaceChildren(h('span', {}, `${store.user.name} (${store.user.role})  `), btn('Sign out', signOut, 'alt'));
+  who.replaceChildren(h('span', {}, store.user.name), h('span', {class: 'pill'}, store.user.role), btn('Sign out', signOut, 'alt'));
 }
 const WAYS = {totp: 'Use my authenticator app', otp: 'Send me an OTP', prompt: 'Get a prompt and enter a number'};
 function secondStep(v, step, start, box) {
@@ -219,10 +243,10 @@ function loginScreen(start) {
       catch (e) { if (e.status === 428 && e.body?.methods) secondStep(v, e.body, start, box); else throw e; }
     }));
   document.getElementById('main').replaceChildren(
-    h('h2', {}, 'Sign in'), h('p', {class: 'sub'}, 'Uses the auth service on port 9101. New here? Register in the auth console or the app.'),
+    h('h2', {}, 'Sign in'), h('p', {class: 'sub'}, 'Use your Brightforth account. Accounts are created by the auth service on port 9101.'),
     box,
     h('div', {class: 'row'}, btn('Resend activation link', async () => {
-      const email = prompt('Your email or username:');
+      const email = await askOne('Resend activation link', 'Email or username', {ok: 'Send the link'});
       if (email) toast((await api('auth', 'POST', '/api/v1/auth/activation/resend', {email})).message);
     }, 'alt')),
     h('div', {class: 'row'}, btn('Sign in with a passkey', () => passkeySignIn(start), 'alt')),
@@ -230,11 +254,13 @@ function loginScreen(start) {
 }
 async function boot(service, tabs) {
   TABS = tabs;
-  document.getElementById('service').textContent = service + ' console';
-  document.getElementById('links').replaceChildren(...Object.keys(PORTS).flatMap(s => [h('a', {href: url(s, '/console')}, s), ' ']));
-  const start = () => { watchPrompts(); show(0); };
+  document.getElementById('service').textContent = (service === 'ai' ? 'AI' : service) + ' console';
+  document.title = service + ' console | Brightforth';
+  document.getElementById('links').replaceChildren(...Object.keys(PORTS).flatMap(s => [h('a', {href: consoleUrl(s)}, s === 'ai' ? 'AI' : s)]));
+  const start = () => { document.body.classList.remove('signedout'); watchPrompts(); show(0); };
   if (store.token) {
     try { store.user = await api('auth', 'GET', '/api/v1/auth/me'); return start(); } catch { store.token = null; }
   }
+  document.body.classList.add('signedout');
   loginScreen(start);
 }
