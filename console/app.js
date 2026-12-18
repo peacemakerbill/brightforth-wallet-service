@@ -131,6 +131,60 @@ boot('wallet', [
       : [h('div', {class: 'card muted'}, 'Test cards are off on this server. They need a Stripe test key (sk_test_) and a sandbox deployment.')];
     return [...saved, add, ...tests];
   }},
+  {title: 'Recipients', sub: 'People you pay often. Bank, mobile money and crypto recipients are offered for saving in the app after a first withdrawal.', render: async () => {
+    const list = data(await api('wallet', 'GET', '/api/v1/wallet/payees')) || [];
+    const kind = {WALLET: 'Brightforth wallet', FLUTTERWAVE: 'Bank or mobile money', NOWPAYMENTS: 'Crypto'};
+    const detail = p => p.provider === 'WALLET' ? p.details.email : (p.details.destination || '');
+    return [form('New wallet recipient', [{name: 'name', label: 'Name'}, {name: 'email', label: 'Their wallet email'}], 'Save', async v => {
+        await api('wallet', 'POST', '/api/v1/wallet/payees', {name: v.name, provider: 'WALLET', details: {email: v.email}}); toast('Recipient saved'); refresh();
+      }),
+      ...(list.length ? list.map(p => h('div', {class: 'card'}, h('b', {}, p.name), ' ', h('span', {class: 'pill'}, kind[p.provider] || p.provider), h('div', {class: 'muted'}, detail(p)),
+        h('div', {class: 'row'}, btn('Remove', async () => { await api('wallet', 'DELETE', '/api/v1/wallet/payees/' + encodeURIComponent(p.id)); toast('Recipient removed'); refresh(); }, 'red')))) : [empty('No recipients yet.')])];
+  }},
+  {title: 'Requests', sub: 'Ask someone to pay you, or pay a request you were sent. Each request can be paid once and stays open for 7 days.', render: async () => {
+    const r = data(await api('wallet', 'GET', '/api/v1/wallet/requests')) || {sent: [], received: []};
+    const link = code => location.origin + '/pay/request.html?c=' + code;
+    const copy = async text => { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch (e) { toast(text); } };
+    const state = {OPEN: 'Waiting for payment', PAYING: 'Being paid', PAID: 'Paid', DECLINED: 'Declined', CANCELLED: 'Cancelled', EXPIRED: 'Expired'};
+    const payCode = async code => {
+      const q = data(await api('wallet', 'GET', '/api/v1/wallet/requests/public/' + encodeURIComponent(code)));
+      if (q.status !== 'OPEN') { toast('That request is ' + (state[q.status] || q.status).toLowerCase()); return; }
+      const ok = await dialog('Pay this request?', {pre: q.requester + ' asks for ' + money(q.amount, 'USD') + (q.note ? '\nFor: ' + q.note : ''), ok: 'Pay', cancel: 'Cancel'});
+      if (!ok) return;
+      await api('wallet', 'POST', '/api/v1/wallet/requests/' + encodeURIComponent(code) + '/pay', {});
+      toast('Paid ' + money(q.amount, 'USD')); refresh();
+    };
+    return [
+      form('Ask someone to pay', [{name: 'amount', label: 'Amount in USD', type: 'number'}, {name: 'note', label: 'What it is for (optional)'}, {name: 'payerEmail', label: 'Their wallet email (optional, only they can then pay it)'}], 'Create request', async v => {
+        const c = data(await api('wallet', 'POST', '/api/v1/wallet/requests', {amount: Number(v.amount), note: v.note.trim() || null, payerEmail: v.payerEmail.trim() || null}));
+        await copy(link(c.code)); toast('Request created. Code ' + c.code + '. Its link is copied.'); refresh();
+      }),
+      form('Pay with a code', [{name: 'code', label: 'Payment code or link'}], 'Look it up', async v => {
+        let code = v.code.trim(); const at = code.indexOf('c='); if (at >= 0) code = code.slice(at + 2);
+        await payCode(code.toUpperCase());
+      }),
+      ...(r.received.length ? [h('h4', {}, 'Waiting for you'), ...r.received.map(q => h('div', {class: 'card'}, h('b', {}, money(q.amount, 'USD')), ' from ', q.requester,
+        h('div', {class: 'muted'}, [q.note, 'Until ' + when(q.expiresAt)].filter(Boolean).join('. ')),
+        h('div', {class: 'row'}, btn('Pay', () => payCode(q.code)),
+          btn('Decline', async () => { await api('wallet', 'POST', '/api/v1/wallet/requests/' + encodeURIComponent(q.id) + '/decline', {}); toast('Declined'); refresh(); }, 'alt'))))] : []),
+      ...(r.sent.length ? [h('h4', {}, 'Your requests'), ...r.sent.map(q => h('div', {class: 'card'}, h('b', {}, money(q.amount, 'USD')), ' ', h('span', {class: 'pill'}, state[q.status] || q.status),
+        h('div', {class: 'muted'}, [q.note, 'Code ' + q.code, when(q.createdAt)].filter(Boolean).join('. ')),
+        h('div', {class: 'row'}, btn('Copy link', () => copy(link(q.code)), 'alt'), btn('Copy code', () => copy(q.code), 'alt'),
+          q.status === 'OPEN' ? btn('Cancel request', async () => { await api('wallet', 'POST', '/api/v1/wallet/requests/' + encodeURIComponent(q.id) + '/cancel', {}); toast('Request cancelled'); refresh(); }, 'red') : false)))] : [])];
+  }},
+  {title: 'Top-ups', sub: 'Add money on a schedule by charging your default card. A card that asks for approval each time cannot be charged while you are away, and three failed tries in a row pause the top-up.', render: async () => {
+    const list = data(await api('wallet', 'GET', '/api/v1/wallet/topups')) || [];
+    const line = t => [t.active ? 'Next charge ' + when(t.nextRunAt) : 'Paused', t.lastResult === 'OK' ? 'Last charged ' + when(t.lastRunAt) : (t.lastResult === 'FAILED' ? 'Last try failed: ' + (t.lastError || 'the card was not charged') : '')].filter(Boolean).join('. ');
+    return [form('New scheduled top-up', [{name: 'amount', label: 'Amount in USD, from 1 to 500', type: 'number'}, {name: 'frequency', label: 'How often', options: ['WEEKLY', 'MONTHLY']}], 'Schedule it', async v => {
+        const t = data(await api('wallet', 'POST', '/api/v1/wallet/topups', {amount: Number(v.amount), frequency: v.frequency}));
+        toast('Scheduled. The first charge is on ' + when(t.nextRunAt)); refresh();
+      }),
+      ...(list.length ? list.map(t => h('div', {class: 'card'}, h('b', {}, money(t.amount, 'USD')), ' ', t.frequency === 'WEEKLY' ? 'every week' : 'every month', ' ', h('span', {class: 'pill'}, t.active ? 'Active' : 'Paused'),
+        h('div', {class: 'muted'}, line(t)),
+        h('div', {class: 'row'},
+          btn(t.active ? 'Pause' : 'Resume', async () => { await api('wallet', 'POST', '/api/v1/wallet/topups/' + encodeURIComponent(t.id) + (t.active ? '/pause' : '/resume'), {}); refresh(); }, 'alt'),
+          btn('Remove', async () => { await api('wallet', 'DELETE', '/api/v1/wallet/topups/' + encodeURIComponent(t.id)); toast('Removed'); refresh(); }, 'red')))) : [empty('No scheduled top-ups.')])];
+  }},
   {title: 'Finance summary', admin: true, roles: ['FINANCE'], sub: 'Totals across every wallet.', render: async () => {
     const s = data(await api('wallet', 'GET', '/api/v1/admin/finance/reports/summary'));
     return [h('div', {class: 'card'}, h('pre', {}, JSON.stringify(s, null, 2)))];

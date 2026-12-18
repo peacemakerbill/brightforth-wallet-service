@@ -203,6 +203,35 @@ Generated from the controllers. Every `/api/v1` route expects `Authorization: Be
 | `GET` | `/api/v1/wallet/statement/export` |
 | `POST` | `/api/v1/wallet/quote` |
 
+## Payee Controller
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/wallet/payees` |
+| `POST` | `/api/v1/wallet/payees` |
+| `DELETE` | `/api/v1/wallet/payees/{id}` |
+
+## Payment Request Controller
+
+| Method | Path |
+|---|---|
+| `POST` | `/api/v1/wallet/requests` |
+| `GET` | `/api/v1/wallet/requests` |
+| `GET` | `/api/v1/wallet/requests/public/{code}` (open to anyone with the code) |
+| `POST` | `/api/v1/wallet/requests/{code}/pay` |
+| `POST` | `/api/v1/wallet/requests/{id}/decline` |
+| `POST` | `/api/v1/wallet/requests/{id}/cancel` |
+
+## Scheduled Top-up Controller
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/wallet/topups` |
+| `POST` | `/api/v1/wallet/topups` |
+| `POST` | `/api/v1/wallet/topups/{id}/pause` |
+| `POST` | `/api/v1/wallet/topups/{id}/resume` |
+| `DELETE` | `/api/v1/wallet/topups/{id}` |
+
 ## Transaction Controller
 
 | Method | Path |

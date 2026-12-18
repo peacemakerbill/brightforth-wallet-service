@@ -114,6 +114,18 @@ A person can choose a currency to see their balance in (`PUT /api/v1/wallet/pref
 
 <img src="docs/assets/seq-paypal.svg" width="100%" alt="Sequence: deposit with PayPal">
 
+### Recipients
+
+A person keeps the people they pay often (`/api/v1/wallet/payees`). A recipient is a name and the details one kind of payment needs: the email of another wallet, a bank account or mobile money number for Flutterwave, or a coin and address for crypto. Only those fields are accepted, a name is unique within its kind, and up to 25 can be kept. In the app, sending or withdrawing offers the saved recipients and then asks only for the amount. After a payment to someone new, the app asks whether to keep them.
+
+### Payment requests and links
+
+Someone can ask another person to pay them (`/api/v1/wallet/requests`). A request has an amount from USD 0.50 to 100,000, an optional note, an optional payer email and a ten character code. It stays open for 7 days, and a person can have 20 open at a time. The link is `/pay/request.html?c=CODE` on this service. It shows the amount, the note and the asker's email with most of it hidden, and tells the payer to open Brightforth and pay with the code. Paying is a normal wallet transfer, so the usual fee, limits and frozen wallet checks apply, and the transfer uses `REQ-` and the code as its reference so a request cannot be paid twice. If the transfer fails, the request is open again. A request made for one email can be paid only by that wallet, and nobody can pay their own. The asker can cancel an open request, and the payer can decline it.
+
+### Scheduled top-ups
+
+A scheduled top-up charges the default saved card every week or every month (`/api/v1/wallet/topups`), from USD 1 to 500, with five at most per person. The first charge is a day after it is set, and a job that runs every 15 minutes charges the ones that are due. Each charge is claimed in the database first, so two servers never charge the same one, and a service that was down catches up to the next date in the future instead of charging several times. Three failures in a row pause the top-up. A card that needs the owner's approval for each payment (3-D Secure) cannot be charged while nobody is there, so it counts as a failure. Deposits switched off in the settings stop the charge without changing the schedule.
+
 ### Depositing with mobile money
 
 <img src="docs/assets/seq-flutterwave.svg" width="100%" alt="Sequence: deposit with mobile money through Flutterwave">
@@ -317,6 +329,10 @@ Every route is listed in [docs/api.md](docs/api.md). A Postman collection is in 
 | `POST` | `/api/v1/wallet/reconcile/deposit/{id}` | Ask the provider what happened to a pending deposit. `/withdrawal/{id}` does the same for a withdrawal |
 | `POST` | `/api/v1/wallet/transfer` | Send money to another wallet by email |
 | `GET` | `/api/v1/transactions/history` | Everything that moved on my wallet |
+| `GET` | `/api/v1/wallet/payees` | The recipients I keep. `POST` adds one, `DELETE /{id}` removes one |
+| `POST` | `/api/v1/wallet/requests` | Ask someone to pay me. `GET` lists mine and the ones made for me |
+| `POST` | `/api/v1/wallet/requests/{code}/pay` | Pay a request by its code |
+| `GET` | `/api/v1/wallet/topups` | My scheduled card top-ups. `POST` adds one |
 | `GET` | `/api/v1/admin/finance/reports/summary` | Totals (finance) |
 | `GET` | `/api/v1/admin/reconciliation/pending` | Payments waiting for a decision (finance) |
 
@@ -366,6 +382,7 @@ The `Dockerfile` builds a runnable image. Examples for Fly.io, Render, Railway a
 |---|---|
 | The service stops at start with `INTERNAL_API_KEY must be at least 32 characters` | Copy the key from the auth service's `.env` |
 | `release version 21 not supported` | Run Maven with JDK 21, not a newer default |
+| A scheduled top-up paused itself | Three charges in a row failed. The card was declined, was removed, or needs approval for each payment. Fix the card and resume the top-up in the app or the console |
 | A statement total looks different from an older one | Statements now count a payment into a campaign as money out and work the opening balance back from the real balance, so older figures that counted it as money in were wrong |
 | The Cards screen shows no test cards | Test cards need a sandbox deployment and a Stripe test key. Check `APP_ENV` and that `STRIPE_SECRET_KEY` starts with `sk_test_`. `GET /api/v1/wallet/stripe/card-setup/mode` says what the service decided |
 | A provider answers 400 on deposit | That provider's keys or callback address are missing. Check `.env` and `PUBLIC_URL`. `GET /api/v1/wallet/providers` and the log at start up show which providers are ready |
