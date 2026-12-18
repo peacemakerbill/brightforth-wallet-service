@@ -27,4 +27,6 @@ public interface DisbursementRepository extends MongoRepository<Disbursement, St
      * real payout while the first is still PENDING.
      */
     boolean existsByReference(String reference);
+
+    List<Disbursement> findByWalletIdAndStatus(String walletId, DisbursementStatus status);
 }

@@ -44,6 +44,7 @@ public class WalletService {
     private final StripeService stripeService;
     private final UserNameResolver userNameResolver;
     private final ExchangeRateService exchangeRateService;
+    private final PendingWithdrawals pendingWithdrawals;
 
     /**
      * GET /internal/accounts - the wallet-owner directory another
@@ -282,6 +283,11 @@ public class WalletService {
 
         if (wallet.getBalance().compareTo(amount) < 0) {
             throw new InsufficientFundsException("Insufficient balance. Available: " + wallet.getBalance());
+        }
+
+        BigDecimal held = pendingWithdrawals.reservedUsd(wallet.getId());
+        if (held.signum() > 0 && wallet.getBalance().subtract(held).compareTo(amount) < 0) {
+            throw new InsufficientFundsException(PendingWithdrawals.shortage(wallet.getBalance(), held, amount));
         }
     }
 

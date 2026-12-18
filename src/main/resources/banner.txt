@@ -1,10 +1,12 @@
-${AnsiColor.GREEN}
-                     __    _
-   ____ _____ ______/ /_  (_)___ _____
-  / __ `/ __ `/ ___/ __ \/ / __ `/ __ \
- / /_/ / /_/ / /  / /_/ / / /_/ / /_/ /
- \__, /\__,_/_/  /_.___/_/\__, /\____/
-/____/                   /____/
-${AnsiColor.YELLOW}
-  Wallet Service  |  port 8084  |  v${application.version:1.0.0}
-${AnsiColor.DEFAULT}  Spring Boot ${spring-boot.version}  |  smart waste platform
+${AnsiColor.DEFAULT}
+${AnsiColor.BRIGHT_WHITE}    __         _       __    __ ${AnsiColor.BRIGHT_RED}    ____           __  __
+${AnsiColor.BRIGHT_WHITE}   / /_  _____(_)___ _/ /_  / /_${AnsiColor.BRIGHT_RED}   / __/___  _____/ /_/ /_
+${AnsiColor.BRIGHT_WHITE}  / __ \/ ___/ / __ `/ __ \/ __/${AnsiColor.BRIGHT_RED}  / /_/ __ \/ ___/ __/ __ \
+${AnsiColor.BRIGHT_WHITE} / /_/ / /  / / /_/ / / / / /_  ${AnsiColor.BRIGHT_RED} / __/ /_/ / /  / /_/ / / /
+${AnsiColor.BRIGHT_WHITE}/_.___/_/  /_/\__, /_/ /_/\__/  ${AnsiColor.BRIGHT_RED}/_/  \____/_/   \__/_/ /_/
+${AnsiColor.BRIGHT_WHITE}             /____/             ${AnsiColor.BRIGHT_RED}
+${AnsiColor.DEFAULT}
+  ${AnsiColor.BRIGHT_WHITE}Wallet Service${AnsiColor.DEFAULT}   port ${server.port:9105}   v${application.version:1.0.0}
+  wallets, five payment providers, escrow
+  Spring Boot ${spring-boot.version}
+  ${AnsiColor.BRIGHT_RED}Your future doesn't have to look like your past.${AnsiColor.DEFAULT}

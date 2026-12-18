@@ -77,6 +77,7 @@ public class DisbursementService {
     private final PaypalDisbursementService paypalDisbursementService;
     private final FlutterwaveDisbursementService flutterwaveDisbursementService;
     private final NowPaymentsDisbursementService nowPaymentsDisbursementService;
+    private final PendingWithdrawals pendingWithdrawals;
     private final CommissionService commissionService;
     private final DisbursementTransactionRecorder disbursementTransactionRecorder;
 
@@ -96,11 +97,10 @@ public class DisbursementService {
      * hostage the whole time even though the provider had already
      * processed the payout successfully.
      *
-     * Trade-off to be aware of: since nothing is held/reserved at
-     * initiation, two disbursement requests submitted in quick succession
-     * could both pass the balance check below and later both succeed,
-     * overdrawing the wallet. There's no reservation/hold mechanism here -
-     * add one if that scenario becomes a real risk for you.
+     * Nothing is debited at initiation, so the balance check below also
+     * subtracts what the wallet's other PENDING withdrawals will take
+     * (PendingWithdrawals). Two requests made in quick succession can no
+     * longer both be paid out of the same money.
      */
     @Transactional
     public DisbursementResponse processDisbursement(String userId, DisbursementRequest request) {
@@ -159,6 +159,13 @@ public class DisbursementService {
             throw new InsufficientFundsException("Insufficient funds. This withdrawal needs USD "
                     + totalDebitUsd.toPlainString() + " including the fee, and your balance is USD "
                     + wallet.getBalance().setScale(2, RoundingMode.HALF_UP).toPlainString() + ".");
+        }
+
+        // A withdrawal debits the wallet only when its provider confirms, so what earlier withdrawals
+        // are still waiting for must not be spent a second time.
+        BigDecimal held = pendingWithdrawals.reservedUsd(wallet.getId());
+        if (held.signum() > 0 && wallet.getBalance().subtract(held).compareTo(totalDebitUsd) < 0) {
+            throw new InsufficientFundsException(PendingWithdrawals.shortage(wallet.getBalance(), held, totalDebitUsd));
         }
 
         // MPESA and Flutterwave are self-contained early returns - see
@@ -266,9 +273,7 @@ public class DisbursementService {
                     default -> "PayPal";
                 };
                 String message = "NOWPAYMENTS".equals(provider)
-                        ? "Disbursement created with NOWPayments - verify it with your 2FA code "
-                                + "(POST /disbursements/nowpayments/" + disbursement.getId() + "/verify) "
-                                + "within 1 hour, or it will be automatically rejected."
+                        ? result.message()
                         : "Disbursement queued with " + providerLabel + " - your wallet will be debited once "
                                 + providerLabel + " confirms the payout.";
                 return new DisbursementResponse(disbursement.getId(), disbursement.getStatus().name(), message);

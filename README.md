@@ -26,7 +26,9 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 <img src="docs/assets/flow.svg" width="100%" alt="How the Wallet Service works">
 
 - Every wallet is in US dollars. The first visit to `GET /api/v1/wallet` opens it. Staff accounts (ADMIN and FINANCE) hold no wallet
-- Deposits and withdrawals through M-Pesa (STK push, paybill, B2C, B2B, Pochi), Stripe (cards, Connect payouts), PayPal, Flutterwave (cards, bank, mobile money) and NOWPayments (crypto)
+- Deposits and withdrawals through M-Pesa (STK push, paybill, B2C, B2B, Pochi), Stripe (cards, Connect bank payouts), PayPal, Flutterwave (mobile money charges, bank and mobile money transfers) and NOWPayments (crypto), all in the app
+- A wallet is debited for a withdrawal only when the provider confirms it. Withdrawals that are still waiting are held, so the same money cannot be spent twice
+- Any pending payment can be checked with its provider from the app. A sweeper does the same for payments nobody checks
 - Providers that charge in another currency, such as M-Pesa in shillings, are converted at the live Frankfurter rate and the rate is kept on the record
 - Wallet to wallet transfers with a configurable fee, saved cards and linked payout accounts, and a preferred display currency that never changes the stored balance
 - Name check on the phone number before an M-Pesa payout, using the Safaricom B2C Hakikisha product
@@ -42,6 +44,27 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 
 Every person has one wallet, held in US dollars. Money comes in through a provider, may be held in escrow for a campaign, and goes out through a provider again. Staff in the `ADMIN` and `FINANCE` roles do not hold wallets.
 
+All five providers work the same way at the edges, so the app does not need to know which one is behind a payment:
+
+| Step | What happens |
+|---|---|
+| Start | The app sends one request, with the provider name and the amount. The wallet saves a record as `PENDING` and asks the provider |
+| Wait | The person finishes the payment on their phone, in their browser or from their crypto wallet |
+| Settle | The provider calls the wallet back (a webhook). The wallet checks the signature, then credits or debits and marks the record `SUCCESS` or `FAILED` |
+| Check | If a callback is late or lost, the person taps the payment in the Activity tab, and a sweeper in the service does the same on a timer. Both ask the provider what happened |
+
+### Providers at a glance
+
+| Provider | Deposit | Withdrawal | The money is settled by |
+|---|---|---|---|
+| M-Pesa | STK push to a phone, or a paybill payment | B2C to a phone number, after a name check | `/payments/stk-callback`, `/payments/c2b-confirmation`, `/payments/mpesa/b2c/result` |
+| Stripe | Card form on Stripe, or a saved card | Bank account through Stripe Connect | `/payments/stripe/webhook`, `/payments/stripe/connect/webhook` |
+| PayPal | PayPal approval page, or a linked account | Payout to a PayPal email | `/payments/paypal/webhook` |
+| Flutterwave | Mobile money charge | Bank transfer or mobile money transfer | `/payments/flutterwave/webhook` |
+| NOWPayments | Pay to a crypto address | Payout to a crypto address | `/payments/nowpayments/webhook` |
+
+`GET /api/v1/wallet/providers` tells the app which of these this server can use right now, from the keys that are set, so the app offers only what will work. The server also prints the same list at start up.
+
 ### Depositing with M-Pesa
 
 <img src="docs/assets/seq-stk.svg" width="100%" alt="Sequence: deposit with an M-Pesa STK push">
@@ -50,11 +73,76 @@ A deposit is `PENDING` until the provider says otherwise, then `SUCCESS` or `FAI
 
 Currency conversion uses the Frankfurter rate, and the rate that was used stays on the deposit so the books can always be checked later.
 
+### Depositing with a card
+
+<img src="docs/assets/seq-card.svg" width="100%" alt="Sequence: deposit with a card">
+
+The card form is a page of this service (`/pay/stripe.html`), built on Stripe's own fields, so card numbers go straight to Stripe. A saved card is charged without a form.
+
+### Depositing with PayPal
+
+<img src="docs/assets/seq-paypal.svg" width="100%" alt="Sequence: deposit with PayPal">
+
+### Depositing with mobile money
+
+<img src="docs/assets/seq-flutterwave.svg" width="100%" alt="Sequence: deposit with mobile money through Flutterwave">
+
+Flutterwave charges mobile money in the local currency of the country, never in US dollars. The app offers the networks Flutterwave supports with the right country code and currency already filled in, and the wallet keeps the amount in US dollars on the deposit. Your Flutterwave account must have those networks switched on.
+
+### Depositing with crypto
+
+<img src="docs/assets/seq-crypto.svg" width="100%" alt="Sequence: deposit with crypto through NOWPayments">
+
+The price is set in US dollars (or another currency) and the person pays the matching amount in the coin they chose. Only the `finished` status credits the wallet. A payment that is only part paid is kept for staff to look at instead of being credited.
+
 ### Withdrawing
+
+Every withdrawal follows the same rules, whatever the provider:
+
+- The person confirms their password again before anything moves
+- The fee (`COMMISSION_GATEWAY_RATE`, 3 percent by default) is added on top, so the receiver gets exactly the amount asked for and the wallet pays the fee
+- The wallet is debited only when the provider confirms the payment. If the provider refuses, nothing was taken and nothing needs to be given back
+- While a withdrawal waits for its provider, its amount is held. A second withdrawal or a transfer is checked against the balance minus every held amount, so quick requests one after another cannot spend the same money twice
+
+#### To an M-Pesa number
 
 <img src="docs/assets/seq-withdraw.svg" width="100%" alt="Sequence: withdraw to M-Pesa with a name check">
 
-Before any money leaves, the person confirms their password again. The registered name for the M-Pesa number is shown beside the box (B2C Hakikisha), so a mistyped number is caught before it costs anything. The wallet is debited first and credited back if the payment fails.
+The registered name for the M-Pesa number is shown beside the box (B2C Hakikisha), so a mistyped number is caught before it costs anything.
+
+#### To a bank account with Stripe
+
+<img src="docs/assets/seq-payout-stripe.svg" width="100%" alt="Sequence: withdraw to a bank account with Stripe">
+
+The bank account is set up once, on Stripe's own pages, and the wallet only ever pays out to the account Stripe verified. Stripe pays out in two steps (a transfer to the person's connected account, then a payout to their bank). If the second step fails, the money has already left the platform balance and sits in the connected account, so the service logs it as an error for staff to retry.
+
+#### To PayPal
+
+<img src="docs/assets/seq-payout-paypal.svg" width="100%" alt="Sequence: withdraw to PayPal">
+
+#### To a bank or a mobile money number with Flutterwave
+
+<img src="docs/assets/seq-payout-flutterwave.svg" width="100%" alt="Sequence: withdraw with Flutterwave">
+
+The amount is typed in the currency of the destination account. For a bank transfer the person gives the account number, the bank code and the account holder's name. For mobile money they give the number with its country code and the network.
+
+#### To a crypto address
+
+<img src="docs/assets/seq-payout-crypto.svg" width="100%" alt="Sequence: withdraw to a crypto address">
+
+NOWPayments will not release a payout until it is confirmed with a code from the authenticator app of the NOWPayments account. Set `NOWPAYMENTS_PAYOUT_TOTP_SECRET` (the secret shown when two step sign in was set up, as text) and the wallet makes that code itself, so payouts need no person. Without the secret, a payout waits for a code sent to `POST /api/v1/disbursements/nowpayments/{id}/verify` by the person who made the withdrawal, within an hour, or NOWPayments rejects it. Only the holder of the authenticator can read that code, so in practice set the secret.
+
+### Checking and cancelling
+
+A deposit or withdrawal that is still `PENDING` can be checked by the person who made it, from the Activity tab of the app or with the routes below. A check asks the provider what happened and settles the record if it can. A deposit that was never paid can also be cancelled.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/v1/wallet/reconcile/deposit/{id}` | Ask the provider about a deposit |
+| `POST` | `/api/v1/wallet/reconcile/deposit/{id}/cancel` | Close a deposit that was never paid |
+| `POST` | `/api/v1/wallet/reconcile/withdrawal/{id}` | Ask the provider about a withdrawal |
+
+Payments that nobody can settle go to the finance reconciliation list, where staff approve or reject them.
 
 ### Paying a paybill number
 
@@ -78,19 +166,25 @@ Campaign money sits in an escrow account of its own and never mixes with anyone'
 stateDiagram-v2
     [*] --> PENDING
     PENDING --> SUCCESS : provider confirms
-    PENDING --> FAILED : provider refuses or times out
+    PENDING --> FAILED : provider refuses, or nobody paid in time
     PENDING --> SUCCESS : finance approves after review
     PENDING --> FAILED : finance rejects after review
 ```
 
 ### Callbacks
 
+Every callback address is built from `PUBLIC_URL`, and each can be set on its own.
+
 | Address | Called by |
 |---|---|
 | `/payments/stk-callback` | Safaricom, with the result of an STK push |
 | `/payments/c2b-validation` and `/payments/c2b-confirmation` | Safaricom, for paybill payments |
-| `/payments/mpesa/b2c/result` | Safaricom, with the result of a withdrawal |
-| `/payments/stripe/webhook`, `/payments/paypal/webhook` | Stripe and PayPal |
+| `/payments/mpesa/b2c/result` and `/payments/mpesa/b2c/timeout` | Safaricom, with the result of a withdrawal |
+| `/payments/stripe/webhook` | Stripe, for card payments and saved cards |
+| `/payments/stripe/connect/webhook` | Stripe, for bank accounts and payouts (a second signing secret) |
+| `/payments/paypal/webhook` | PayPal, for orders, captures, linked accounts and payouts |
+| `/payments/flutterwave/webhook` | Flutterwave, for charges and transfers |
+| `/payments/nowpayments/webhook` | NOWPayments, for payments and payouts |
 
 The STK push and paybill callbacks avoid the word `mpesa` in their address, because Safaricom refuses it there. Provider settings are kept encrypted in MongoDB and are changed through `/internal/settings`.
 
@@ -173,7 +267,7 @@ The provider variables are listed in [`.env.example`](.env.example), grouped by 
 | Stripe | Card checkout, saved cards | Connect bank payout | Secret and publishable keys, webhook secrets |
 | PayPal | Order and capture | Payout to a PayPal email | Client id and secret, webhook id |
 | Flutterwave | Card, bank, mobile money | Bank transfer, mobile money | Client id and secret, encryption key, webhook hash |
-| NOWPayments | Crypto invoice | Crypto payout with email code | API key, IPN secret, payout login |
+| NOWPayments | Pay to a crypto address | Crypto payout, confirmed by the service | API key, IPN secret, payout login, payout authenticator secret |
 
 Safaricom refuses a callback address that contains the word `mpesa` for STK push and paybill. This service gives it `/payments/stk-callback`, `/payments/c2b-validation` and `/payments/c2b-confirmation`, so they are accepted.
 
@@ -184,10 +278,12 @@ Every route is listed in [docs/api.md](docs/api.md). A Postman collection is in 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/v1/wallet` | My wallet, opened on first use |
+| `GET` | `/api/v1/wallet/providers` | Which providers work on this server, for deposits and for withdrawals |
 | `POST` | `/api/v1/wallet/deposit` | Start a deposit with any provider |
 | `GET` | `/api/v1/deposits/history` | My deposits |
 | `POST` | `/api/v1/disbursements` | Request a withdrawal. Needs a fresh password confirmation |
 | `GET` | `/api/v1/disbursements/history` | My withdrawals |
+| `POST` | `/api/v1/wallet/reconcile/deposit/{id}` | Ask the provider what happened to a pending deposit. `/withdrawal/{id}` does the same for a withdrawal |
 | `POST` | `/api/v1/wallet/transfer` | Send money to another wallet by email |
 | `GET` | `/api/v1/transactions/history` | Everything that moved on my wallet |
 | `GET` | `/api/v1/admin/finance/reports/summary` | Totals (finance) |
@@ -239,7 +335,9 @@ The `Dockerfile` builds a runnable image. Examples for Fly.io, Render, Railway a
 |---|---|
 | The service stops at start with `INTERNAL_API_KEY must be at least 32 characters` | Copy the key from the auth service's `.env` |
 | `release version 21 not supported` | Run Maven with JDK 21, not a newer default |
-| A provider answers 400 on deposit | That provider's keys or callback address are missing. Check `.env` and `PUBLIC_URL` |
+| A provider answers 400 on deposit | That provider's keys or callback address are missing. Check `.env` and `PUBLIC_URL`. `GET /api/v1/wallet/providers` and the log at start up show which providers are ready |
+| A crypto withdrawal stays `PENDING` | NOWPayments is waiting for its confirmation code. Set `NOWPAYMENTS_PAYOUT_TOTP_SECRET` so the service sends it, and check the payout login in `.env` |
+| A withdrawal says part of the balance is held | An earlier withdrawal is still waiting for its provider. Check it in the Activity tab, or wait for it to settle |
 | Rates fail | The wallet could not reach Frankfurter. Check the network, or set `EXCHANGE_RATE_BASE_URL` |
 | Transactions fail with a transaction error | MongoDB is not a replica set |
 | You need to see what a provider sent to a callback | Set `logging.level.com.brightforth.wallet.filter.CallbackRequestLoggingFilter=DEBUG`. The body is logged with secrets, emails and long numbers masked, and cut short. The logs never hold raw provider replies |

@@ -18,6 +18,7 @@ public class Disbursement {
     private String id;
 
     private String userId;
+    @Indexed
     private String walletId;
 
     /**

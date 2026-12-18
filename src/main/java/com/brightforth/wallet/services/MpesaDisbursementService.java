@@ -81,6 +81,7 @@ public class MpesaDisbursementService {
     private final EmailService emailService;
     private final UserNameResolver userNameResolver;
     private final ExchangeRateService exchangeRateService;
+    private final PendingWithdrawals pendingWithdrawals;
 
     /**
      * Comma-separated admin/finance notification emails for B2B payments -
@@ -221,6 +222,10 @@ public class MpesaDisbursementService {
             throw new InsufficientFundsException("Insufficient funds. This withdrawal needs USD "
                     + totalDebitCheckUsd.toPlainString() + " including the fee, and your balance is USD "
                     + wallet.getBalance().setScale(2, RoundingMode.HALF_UP).toPlainString() + ".");
+        }
+        BigDecimal held = pendingWithdrawals.reservedUsd(wallet.getId());
+        if (held.signum() > 0 && wallet.getBalance().subtract(held).compareTo(totalDebitCheckUsd) < 0) {
+            throw new InsufficientFundsException(PendingWithdrawals.shortage(wallet.getBalance(), held, totalDebitCheckUsd));
         }
 
         String phoneNumber = resolveVerifiedPochiPhoneNumber(wallet);

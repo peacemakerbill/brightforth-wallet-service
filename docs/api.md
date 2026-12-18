@@ -200,6 +200,12 @@ Generated from the controllers. Every `/api/v1` route expects `Authorization: Be
 |---|---|
 | `GET` | `/api/v1/transactions/history` |
 
+## Provider Controller
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/wallet/providers` |
+
 ## User Reconcile Controller
 
 | Method | Path |

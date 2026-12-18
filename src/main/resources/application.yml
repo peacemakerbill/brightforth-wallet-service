@@ -257,6 +257,9 @@ nowpayments:
   # meaningfully more sensitive secret than everything else in this block.
   payout-email: ${NOWPAYMENTS_PAYOUT_EMAIL:}
   payout-password: ${NOWPAYMENTS_PAYOUT_PASSWORD:}
+  # The secret behind the authenticator code of that NOWPayments account (the text shown beside the QR code when
+  # two step sign in was set up). With it, payouts are confirmed by the service itself. Empty means a person confirms them.
+  payout-totp-secret: ${NOWPAYMENTS_PAYOUT_TOTP_SECRET:}
 
 # Commission rates
 # See CommissionConfig for the full reasoning. Both are decimal fractions

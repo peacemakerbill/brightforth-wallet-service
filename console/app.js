@@ -17,10 +17,12 @@ boot('wallet', [
   }},
   {title: 'Deposit', sub: 'Pay in with M-Pesa, card, PayPal, Flutterwave or crypto. Each needs its keys in .env.', render: () =>
     form('Deposit', [{name: 'provider', label: 'Provider', hint: PROVIDERS.join(', '), value: 'STRIPE'}, {name: 'amount', label: 'Amount (KES for M-Pesa, USD for the others)', type: 'number', value: '10'},
-      {name: 'phoneNumber', label: 'Phone (M-Pesa only)', hint: '254712345678'}], 'Start deposit', async v => {
+      {name: 'phoneNumber', label: 'Phone (M-Pesa only)', hint: '254712345678'},
+      {name: 'extra', label: 'Other fields as JSON (optional)', hint: 'Flutterwave: {"currency":"GHS","customerName":"Ama","customerPhone":"241234567","flutterwaveCountryCode":"233","flutterwaveMobileNetwork":"MTN"}. Crypto: {"currency":"usdttrc20"}'}], 'Start deposit', async v => {
       const provider = v.provider.trim().toUpperCase();
       const body = {provider, amount: parseFloat(v.amount), currency: provider === 'MPESA' ? 'KES' : 'USD'};
       if (v.phoneNumber) body.phoneNumber = v.phoneNumber.trim();
+      if (v.extra && v.extra.trim()) Object.assign(body, JSON.parse(v.extra));
       const [slot, key] = keyFor(body);
       const r = data(await api('wallet', 'POST', '/api/v1/wallet/deposit', body, {'Idempotency-Key': key}));
       keys.delete(slot); toast(r && r.message ? r.message : 'Deposit started'); show(2);
@@ -28,9 +30,11 @@ boot('wallet', [
   {title: 'Deposits', sub: 'Everything you have paid in.', render: () => history('/api/v1/deposits/history', 'No deposits yet.')},
   {title: 'Withdraw', sub: 'Pay out to M-Pesa, PayPal, a bank, mobile money or a crypto address.', render: () =>
     form('Withdraw', [{name: 'provider', label: 'Provider', hint: PROVIDERS.join(', '), value: 'PAYPAL'}, {name: 'amount', label: 'Amount in USD', type: 'number'},
-      {name: 'destination', label: 'Destination (phone, email or address)'}], 'Request withdrawal', async v => {
+      {name: 'destination', label: 'Destination (phone, email or address)'},
+      {name: 'extra', label: 'Other fields as JSON (optional)', hint: 'Flutterwave bank: {"flutterwaveTransferType":"BANK","currency":"NGN","flutterwaveAccountNumber":"0690000031","flutterwaveAccountBank":"044","flutterwaveBeneficiaryName":"Ama Mensah"}. Crypto: {"nowPaymentsCurrency":"usdttrc20"}'}], 'Request withdrawal', async v => {
       const body = {provider: v.provider.trim().toUpperCase(), amount: parseFloat(v.amount), currency: 'USD'};
       if (v.destination) body.destination = v.destination.trim();
+      if (v.extra && v.extra.trim()) Object.assign(body, JSON.parse(v.extra));
       const [slot, key] = keyFor(body);
       await confirmed(h => api('wallet', 'POST', '/api/v1/disbursements', body, {'Idempotency-Key': key, ...h}));
       keys.delete(slot); toast('Withdrawal requested'); show(4);
@@ -43,6 +47,11 @@ boot('wallet', [
       toast('Sent'); show(0);
     })},
   {title: 'History', sub: 'Every movement on your wallet.', render: () => history('/api/v1/transactions/history', 'Nothing yet.')},
+  {title: 'Providers', sub: 'Which payment providers this server has keys for.', render: async () => {
+    const s = data(await api('wallet', 'GET', '/api/v1/wallet/providers'));
+    return (s.providers || []).map(r => h('div', {class: 'card'}, h('b', {}, r.label),
+      h('div', {class: 'muted'}, 'Deposits: ' + (r.deposit ? 'ready' : 'not set up') + '   Withdrawals: ' + (r.withdraw ? 'ready' : 'not set up'))));
+  }},
   {title: 'Finance summary', admin: true, roles: ['FINANCE'], sub: 'Totals across every wallet.', render: async () => {
     const s = data(await api('wallet', 'GET', '/api/v1/admin/finance/reports/summary'));
     return [h('div', {class: 'card'}, h('pre', {}, JSON.stringify(s, null, 2)))];

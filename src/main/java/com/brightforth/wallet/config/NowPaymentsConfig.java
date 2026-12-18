@@ -56,4 +56,7 @@ public class NowPaymentsConfig {
      */
     private String payoutEmail;
     private String payoutPassword;
+
+    /** The secret behind the authenticator code of the NOWPayments account. With it payouts confirm themselves. */
+    private String payoutTotpSecret;
 }

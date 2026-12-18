@@ -1,5 +1,6 @@
 package com.brightforth.wallet.services;
 
+import com.brightforth.wallet.config.NowPaymentsConfig;
 import com.brightforth.wallet.models.dto.DisbursementRequest;
 import com.brightforth.wallet.models.Disbursement;
 import com.brightforth.wallet.models.Wallet;
@@ -7,6 +8,7 @@ import com.brightforth.wallet.models.enums.DisbursementStatus;
 import com.brightforth.wallet.exceptions.WalletNotFoundException;
 import com.brightforth.wallet.repositories.DisbursementRepository;
 import com.brightforth.wallet.repositories.WalletRepository;
+import com.brightforth.wallet.utils.Totp;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,6 +32,7 @@ public class NowPaymentsDisbursementService {
     private final CommissionService commissionService;
     private final EmailService emailService;
     private final UserNameResolver userNameResolver;
+    private final NowPaymentsConfig nowPaymentsConfig;
 
     /**
      * Converts the wallet's KES amount into the target crypto using
@@ -64,12 +67,41 @@ public class NowPaymentsDisbursementService {
             log.info("NOWPayments payout: address={} usdAmount={} {}Amount={} payoutId={}",
                     address, request.getAmount(), request.getNowPaymentsCurrency(),
                     estimate.estimatedAmount(), result.payoutId());
+            String sent = request.getNowPaymentsCurrency().toUpperCase() + " " + estimate.estimatedAmount();
+            boolean confirmed = confirmAutomatically(result.payoutId());
             return new ProviderResult(true,
-                    "NOWPayments payout created (" + request.getNowPaymentsCurrency().toUpperCase()
-                            + " " + estimate.estimatedAmount() + ") - awaiting 2FA verification",
+                    confirmed
+                            ? "NOWPayments payout of " + sent + " is confirmed and on its way. "
+                                    + "Your wallet is debited once NOWPayments confirms it was sent."
+                            : "NOWPayments payout of " + sent + " is created and waiting for its confirmation code. "
+                                    + "NOWPayments rejects it after one hour if nobody confirms it.",
                     result.payoutId());
         } catch (Exception e) {
             return new ProviderResult(false, e.getMessage(), null);
+        }
+    }
+
+    /**
+     * Confirms a new payout with the code of the NOWPayments account's authenticator, made here from the secret in
+     * NOWPAYMENTS_PAYOUT_TOTP_SECRET, so no person has to read a code out. The code of the step before is tried as
+     * well, because the two clocks can differ by a few seconds. Returns false when there is no secret, when the
+     * secret is not valid, or when NOWPayments refuses the code. In those cases the payout still exists and waits
+     * for a code sent to verifyNowPaymentsDisbursement.
+     */
+    private boolean confirmAutomatically(String payoutId) {
+        String secret = nowPaymentsConfig.getPayoutTotpSecret();
+        if (secret == null || secret.isBlank()) {
+            return false;
+        }
+        try {
+            long now = java.time.Instant.now().getEpochSecond();
+            if (nowPaymentsService.verifyPayout(payoutId, Totp.code(secret, now))) {
+                return true;
+            }
+            return nowPaymentsService.verifyPayout(payoutId, Totp.code(secret, now - 30));
+        } catch (IllegalArgumentException e) {
+            log.error("NOWPAYMENTS_PAYOUT_TOTP_SECRET is not a valid base32 secret, so payouts need a code sent by hand");
+            return false;
         }
     }
 
