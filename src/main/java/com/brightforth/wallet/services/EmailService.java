@@ -1,19 +1,18 @@
 package com.brightforth.wallet.services;
 
 import com.brightforth.wallet.utils.EmailAssets;
+import com.brightforth.wallet.utils.EmailTemplates;
+import com.brightforth.wallet.utils.HtmlText;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.Year;
 import java.time.format.DateTimeFormatter;
@@ -67,21 +66,17 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
 
-    @Value("${app.url:http://localhost:3000}")
+    @Value("${app.url:http://localhost:2000}")
     private String appUrl;
 
     @Value("${app.support-email:support@brightforth.com}")
     private String supportEmail;
 
-    private static final String TEMPLATE_PATH = "templates/email/";
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("dd MMM yyyy, h:mm a");
 
     /** The same look as the fixed detail rows in every template, see {{extraRows}}. */
     private static final String ROW_HTML =
-            "<tr><td style=\"padding:12px 18px; width:38%%; font-family:'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:12px; "
-                    + "letter-spacing:0.4px; text-transform:uppercase; color:#6b7a72; font-weight:600; vertical-align:top; border-top:1px solid #e6ede8;\">%s</td>"
-                    + "<td style=\"padding:12px 18px; font-family:'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:14px; line-height:1.5; "
-                    + "color:#14231c; font-weight:600; border-top:1px solid #e6ede8; word-break:break-word;\">%s</td></tr>";
+            "<tr><td style=\"padding:12px 18px;width:38%%;border-top:1px solid #ECECEF;font:600 12px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#62626C;vertical-align:top;\">%s</td><td style=\"padding:12px 18px;border-top:1px solid #ECECEF;font:600 14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#101014;word-break:break-word;\">%s</td></tr>";
 
     /**
      * Optional extra detail rows for a deposit confirmation - bundled
@@ -154,7 +149,8 @@ public class EmailService {
                 "Account Number", details.accountNumber(),
                 "Account ID", details.accountId()
         ));
-        send(toEmail, "Deposit Confirmation - brightforth", "deposit-confirmation-email.html", vars);
+        heading(vars, "Deposit", "Deposit received", currency + " " + amount + " was added to your wallet.");
+        send(toEmail, "Brightforth: deposit received", "deposit-confirmation-email.html", vars);
     }
 
     /** destination: shown exactly as given, no masking. */
@@ -173,7 +169,8 @@ public class EmailService {
                 "Account Number", details.accountNumber(),
                 "Account ID", details.accountId()
         ));
-        send(toEmail, "Withdrawal Successful - brightforth", "disbursement-success-email.html", vars);
+        heading(vars, "Withdrawal", "Withdrawal sent", currency + " " + amount + " was sent from your wallet.");
+        send(toEmail, "Brightforth: withdrawal sent", "disbursement-success-email.html", vars);
     }
 
     /**
@@ -196,7 +193,8 @@ public class EmailService {
                 "Account Number", details.accountNumber(),
                 "Account ID", details.accountId()
         ));
-        send(toEmail, "Disbursement Failed - brightforth", "disbursement-failed-email.html", vars);
+        heading(vars, "Withdrawal", "Withdrawal not completed", "Your withdrawal of " + currency + " " + amount + " could not be completed.");
+        send(toEmail, "Brightforth: withdrawal not completed", "disbursement-failed-email.html", vars);
     }
 
     /**
@@ -239,7 +237,8 @@ public class EmailService {
             vars.put("counterpartyLabel", "Received From");
         }
 
-        String subject = (isSenderCopy ? "Transfer Sent" : "Transfer Received") + " - brightforth";
+        heading(vars, "Transfer", vars.get("headline"), (isSenderCopy ? "You sent " : "You received ") + currency + " " + amount + ".");
+        String subject = "Brightforth: " + (isSenderCopy ? "transfer sent" : "transfer received");
         send(toEmail, subject, "transfer-notification-email.html", vars);
     }
 
@@ -266,7 +265,8 @@ public class EmailService {
                 "Account Number", accountNumber,
                 "Account ID", accountId
         ));
-        send(toEmail, "Payment Confirmation - brightforth", "payment-confirmation-email.html", vars);
+        heading(vars, "Payment", "Payment confirmed", "Your payment of " + currency + " " + amount + " for " + service + " has gone through.");
+        send(toEmail, "Brightforth: payment confirmed", "payment-confirmation-email.html", vars);
     }
 
     private void send(String toEmail, String subject, String templateFile, Map<String, String> vars) {
@@ -287,21 +287,13 @@ public class EmailService {
         vars.put("year", String.valueOf(Year.now().getValue()));
 
         try {
-            String html = loadTemplate(templateFile);
-            for (Map.Entry<String, String> entry : vars.entrySet()) {
-                String value = entry.getValue() != null ? entry.getValue() : "";
-                // extraRows is HTML built by rows(), which escapes its own values. Everything else is plain text.
-                if (!"extraRows".equals(entry.getKey())) {
-                    value = HtmlUtils.htmlEscape(value);
-                }
-                html = html.replace("{{" + entry.getKey() + "}}", value);
-            }
+            String html = EmailTemplates.page(templateFile, vars);
 
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setTo(toEmail);
             helper.setSubject(subject);
-            helper.setText(html, true);
+            helper.setText(HtmlText.plain(html), html);
             EmailAssets.attach(helper, html);
 
             mailSender.send(message);
@@ -312,11 +304,10 @@ public class EmailService {
         }
     }
 
-    private String loadTemplate(String filename) throws IOException {
-        ClassPathResource resource = new ClassPathResource(TEMPLATE_PATH + filename);
-        try (var inputStream = resource.getInputStream()) {
-            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
-        }
+    private static void heading(Map<String, String> vars, String eyebrow, String title, String preheader) {
+        vars.put("eyebrow", eyebrow);
+        vars.put("title", title);
+        vars.put("preheader", preheader);
     }
 
     // Optional-row building (see class javadoc on {{extraRows}})
