@@ -7,6 +7,11 @@ const rowCard = r => h('div', {class: 'card'}, h('span', {class: 'pill'}, r.stat
   h('div', {class: 'muted'}, [r.provider, r.type, r.description, r.reference].filter(Boolean).join('  ') + (r.createdAt ? '  ' + new Date(r.createdAt).toLocaleString() : '')));
 const history = async (path, none) => { const rows = data(await api('wallet', 'GET', path)) || []; return rows.length ? rows.map(rowCard) : [empty(none)]; };
 
+let cardSession = null;
+const cardName = b => ({visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express'}[String(b || '').toLowerCase()] || (b ? b[0].toUpperCase() + b.slice(1) : 'Card'));
+const CARDS = '/api/v1/wallet/stripe/cards';
+const SETUP = '/api/v1/wallet/stripe/card-setup';
+
 boot('wallet', [
   {title: 'Balance', sub: 'Your wallet. The first visit opens it. Every balance is in US dollars.', render: async () => {
     const w = data(await api('wallet', 'GET', '/api/v1/wallet'));
@@ -51,6 +56,41 @@ boot('wallet', [
     const s = data(await api('wallet', 'GET', '/api/v1/wallet/providers'));
     return (s.providers || []).map(r => h('div', {class: 'card'}, h('b', {}, r.label),
       h('div', {class: 'muted'}, 'Deposits: ' + (r.deposit ? 'ready' : 'not set up') + '   Withdrawals: ' + (r.withdraw ? 'ready' : 'not set up'))));
+  }},
+  {title: 'Cards', sub: 'Cards saved for adding money. On a sandbox server, Stripe test cards are one click each.', render: async () => {
+    const mode = data(await api('wallet', 'GET', SETUP + '/mode')) || {};
+    const cards = data(await api('wallet', 'GET', CARDS)) || [];
+    const saved = cards.length ? cards.map(c => {
+      const isDefault = c.default || c.isDefault;
+      const id = encodeURIComponent(c.paymentMethodId);
+      return h('div', {class: 'card'}, h('b', {}, cardName(c.brand) + ' ending ' + c.last4), ' ', isDefault ? h('span', {class: 'pill'}, 'Default') : false,
+        h('div', {class: 'row'},
+          isDefault ? false : btn('Use for adding money', async () => { await api('wallet', 'PUT', `${CARDS}/${id}/default`); toast('Default card changed'); refresh(); }, 'alt'),
+          btn('Remove', async () => { await api('wallet', 'DELETE', `${CARDS}/${id}`); toast('Card removed'); refresh(); }, 'red')));
+    }) : [empty('No card saved yet.')];
+    const add = h('div', {class: 'card'}, h('h3', {}, 'Add a card on Stripe'),
+      h('div', {class: 'muted'}, 'Opens Stripe\'s own page in a new tab, so card numbers never reach this service.'),
+      h('div', {class: 'row'},
+        btn('Add on Stripe', async () => {
+          const r = data(await api('wallet', 'POST', SETUP + '/checkout', {}));
+          cardSession = r.sessionId; window.open(r.url, '_blank', 'noopener');
+          toast('Enter the card on Stripe, then press "I have added it"');
+        }),
+        btn('I have added it', async () => {
+          if (!cardSession) { toast('Press "Add on Stripe" first'); return; }
+          const r = data(await api('wallet', 'GET', SETUP + '/checkout/' + encodeURIComponent(cardSession)));
+          if (r.status === 'saved') { cardSession = null; toast('Card saved'); refresh(); }
+          else toast(r.status === 'expired' ? 'That page expired. Add the card again.' : 'Stripe does not have the card yet');
+        }, 'alt')));
+    const tests = (mode.testCards || []).length
+      ? [h('h3', {}, 'Test cards (sandbox only)'), h('div', {class: 'muted'}, 'These are Stripe\'s test cards. No money moves. On Stripe\'s own page you can also type 4242 4242 4242 4242 with any future date and any security code.'),
+        ...mode.testCards.map(t => h('div', {class: 'card'}, h('b', {}, t.label), h('div', {class: 'muted'}, t.note),
+          h('div', {class: 'row'}, btn('Save this card', async () => {
+            const r = data(await api('wallet', 'POST', SETUP + '/simulate', {card: t.key}));
+            toast(t.label + ' saved, ending ' + r.last4); refresh();
+          }, 'alt'))))]
+      : [h('div', {class: 'card muted'}, 'Test cards are off on this server. They need a Stripe test key (sk_test_) and a sandbox deployment.')];
+    return [...saved, add, ...tests];
   }},
   {title: 'Finance summary', admin: true, roles: ['FINANCE'], sub: 'Totals across every wallet.', render: async () => {
     const s = data(await api('wallet', 'GET', '/api/v1/admin/finance/reports/summary'));

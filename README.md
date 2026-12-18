@@ -79,6 +79,20 @@ Currency conversion uses the Frankfurter rate, and the rate that was used stays 
 
 The card form is a page of this service (`/pay/stripe.html`), built on Stripe's own fields, so card numbers go straight to Stripe. A saved card is charged without a form.
 
+#### Adding a card, and test cards in a sandbox
+
+The app (Wallet, then Cards) and this service's console (Cards) list the saved cards, set the default, remove one, and add a new one on Stripe's own page. The default card is the one a deposit charges.
+
+When the service runs in a sandbox (`APP_ENV` is `sandbox`, `development` or similar, or `MPESA_ENV` is `sandbox` with `APP_ENV` empty) and `STRIPE_SECRET_KEY` starts with `sk_test_`, the same screens also list Stripe's test cards. Tapping one saves it with no typing. In production, or with a live key, the list is empty and `POST /api/v1/wallet/stripe/card-setup/simulate` refuses.
+
+| Test card | What happens |
+|---|---|
+| Visa, Visa debit, Mastercard, American Express | Saves, and deposits with it succeed |
+| Declined card | Stripe refuses it, so nothing is saved. Use it to see the error |
+| Saves, then fails when charged | Saves, but every deposit with it is declined |
+
+On Stripe's own page in test mode you can also type `4242 4242 4242 4242` with any future expiry and any security code. `4000 0000 0000 9995` is declined for insufficient funds and `4000 0000 0000 0002` is declined outright. Stripe lists more at https://docs.stripe.com/testing.
+
 ### Depositing with PayPal
 
 <img src="docs/assets/seq-paypal.svg" width="100%" alt="Sequence: deposit with PayPal">
@@ -335,6 +349,7 @@ The `Dockerfile` builds a runnable image. Examples for Fly.io, Render, Railway a
 |---|---|
 | The service stops at start with `INTERNAL_API_KEY must be at least 32 characters` | Copy the key from the auth service's `.env` |
 | `release version 21 not supported` | Run Maven with JDK 21, not a newer default |
+| The Cards screen shows no test cards | Test cards need a sandbox deployment and a Stripe test key. Check `APP_ENV` and that `STRIPE_SECRET_KEY` starts with `sk_test_`. `GET /api/v1/wallet/stripe/card-setup/mode` says what the service decided |
 | A provider answers 400 on deposit | That provider's keys or callback address are missing. Check `.env` and `PUBLIC_URL`. `GET /api/v1/wallet/providers` and the log at start up show which providers are ready |
 | A crypto withdrawal stays `PENDING` | NOWPayments is waiting for its confirmation code. Set `NOWPAYMENTS_PAYOUT_TOTP_SECRET` so the service sends it, and check the payout login in `.env` |
 | A withdrawal says part of the balance is held | An earlier withdrawal is still waiting for its provider. Check it in the Activity tab, or wait for it to settle |
