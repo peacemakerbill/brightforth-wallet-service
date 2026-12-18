@@ -7,6 +7,22 @@ const rowCard = r => h('div', {class: 'card'}, h('span', {class: 'pill'}, r.stat
   h('div', {class: 'muted'}, [r.provider, r.type, r.description, r.reference].filter(Boolean).join('  ') + (r.createdAt ? '  ' + new Date(r.createdAt).toLocaleString() : '')));
 const history = async (path, none) => { const rows = data(await api('wallet', 'GET', path)) || []; return rows.length ? rows.map(rowCard) : [empty(none)]; };
 
+const walletCard = w => h('div', {class: 'card'}, h('b', {}, w.accountNumber), ' ', w.frozen || w.isFrozen ? h('span', {class: 'pill'}, 'Frozen') : false,
+  h('div', {class: 'muted'}, 'Balance ' + money(w.balance, 'USD') + '   User id ' + w.userId),
+  h('div', {class: 'row'},
+    btn('Add money', () => adjust(w, 'CREDIT'), 'alt'),
+    btn('Take money', () => adjust(w, 'DEBIT'), 'alt'),
+    btn(w.frozen || w.isFrozen ? 'Unfreeze' : 'Freeze', async () => {
+      await api('wallet', 'PUT', '/api/v1/admin/wallet/wallets/' + encodeURIComponent(w.userId) + (w.frozen || w.isFrozen ? '/unfreeze' : '/freeze'), {});
+      toast('Done'); refresh();
+    }, 'red')));
+const adjust = async (w, type) => {
+  const v = await dialog((type === 'CREDIT' ? 'Add to ' : 'Take from ') + w.accountNumber, {fields: [{name: 'amount', label: 'Amount in USD', type: 'number'}, {name: 'reason', label: 'Reason, read by the person who approves it'}], ok: 'Request'});
+  if (!v) return;
+  await api('wallet', 'POST', '/api/v1/admin/wallet/adjustment-requests', {email: w.accountNumber, type, amount: v.amount, reason: v.reason});
+  toast('Requested. A different staff member has to approve it');
+};
+let WALLET_QUERY = '';
 let cardSession = null;
 const HIST = {type: '', status: '', q: '', from: '', to: '', page: 0};
 const when = at => (at ? new Date(at).toLocaleString() : '');
@@ -151,7 +167,7 @@ boot('wallet', [
       if (q.status !== 'OPEN') { toast('That request is ' + (state[q.status] || q.status).toLowerCase()); return; }
       const ok = await dialog('Pay this request?', {pre: q.requester + ' asks for ' + money(q.amount, 'USD') + (q.note ? '\nFor: ' + q.note : ''), ok: 'Pay', cancel: 'Cancel'});
       if (!ok) return;
-      await api('wallet', 'POST', '/api/v1/wallet/requests/' + encodeURIComponent(code) + '/pay', {});
+      await confirmed(h => api('wallet', 'POST', '/api/v1/wallet/requests/' + encodeURIComponent(code) + '/pay', {}, h));
       toast('Paid ' + money(q.amount, 'USD')); refresh();
     };
     return [
@@ -176,7 +192,7 @@ boot('wallet', [
     const list = data(await api('wallet', 'GET', '/api/v1/wallet/topups')) || [];
     const line = t => [t.active ? 'Next charge ' + when(t.nextRunAt) : 'Paused', t.lastResult === 'OK' ? 'Last charged ' + when(t.lastRunAt) : (t.lastResult === 'FAILED' ? 'Last try failed: ' + (t.lastError || 'the card was not charged') : '')].filter(Boolean).join('. ');
     return [form('New scheduled top-up', [{name: 'amount', label: 'Amount in USD, from 1 to 500', type: 'number'}, {name: 'frequency', label: 'How often', options: ['WEEKLY', 'MONTHLY']}], 'Schedule it', async v => {
-        const t = data(await api('wallet', 'POST', '/api/v1/wallet/topups', {amount: Number(v.amount), frequency: v.frequency}));
+        const t = data(await confirmed(h => api('wallet', 'POST', '/api/v1/wallet/topups', {amount: Number(v.amount), frequency: v.frequency}, h)));
         toast('Scheduled. The first charge is on ' + when(t.nextRunAt)); refresh();
       }),
       ...(list.length ? list.map(t => h('div', {class: 'card'}, h('b', {}, money(t.amount, 'USD')), ' ', t.frequency === 'WEEKLY' ? 'every week' : 'every month', ' ', h('span', {class: 'pill'}, t.active ? 'Active' : 'Paused'),
@@ -191,10 +207,10 @@ boot('wallet', [
         h('div', {}, h('b', {}, 'Any 24 hours: '), 'up to ' + money(l.dailyUsd, 'USD') + '. Used ' + money(l.spentUsd, 'USD') + ', ' + money(l.leftUsd, 'USD') + ' left'),
         h('div', {class: 'muted'}, l.myDailyUsd == null ? 'You have set no limit of your own. The platform limit of ' + money(l.platformDailyUsd, 'USD') + ' applies.' : 'Your own daily limit is ' + money(l.myDailyUsd, 'USD') + '.')),
       form('My daily limit', [{name: 'dailyUsd', label: 'Most to send or withdraw in 24 hours, in USD', type: 'number'}], 'Save', async v => {
-        await api('wallet', 'POST', '/api/v1/wallet/limits', {dailyUsd: Number(v.dailyUsd)}); toast('Limit saved'); refresh();
+        await confirmed(h => api('wallet', 'POST', '/api/v1/wallet/limits', {dailyUsd: Number(v.dailyUsd)}, h)); toast('Limit saved'); refresh();
       }),
       l.myDailyUsd == null ? false : h('div', {class: 'row'}, btn('Remove my own limit', async () => {
-        await api('wallet', 'POST', '/api/v1/wallet/limits', {dailyUsd: null}); toast('Your own limit was removed'); refresh();
+        await confirmed(h => api('wallet', 'POST', '/api/v1/wallet/limits', {dailyUsd: null}, h)); toast('Your own limit was removed'); refresh();
       }, 'alt'))];
   }},
   {title: 'Notifications', sub: 'Money received, requests, top-ups and limit changes. The last 50, kept for 90 days.', render: async () => {
@@ -208,13 +224,49 @@ boot('wallet', [
     const s = data(await api('wallet', 'GET', '/api/v1/admin/finance/reports/summary'));
     return [h('div', {class: 'card'}, h('pre', {}, JSON.stringify(s, null, 2)))];
   }},
-  {title: 'Gateway balances', admin: true, roles: ['FINANCE'], sub: 'What each provider holds for the company.', render: async () => {
-    const s = data(await api('wallet', 'GET', '/api/v1/admin/gateway-balances/saved'));
-    return Array.isArray(s) && s.length ? s.map(r => h('div', {class: 'card'}, h('pre', {}, JSON.stringify(r, null, 2)))) : [empty('No balances saved yet.')];
+  {title: 'Alerts', admin: true, roles: ['FINANCE'], sub: 'What needs a decision first: stuck payments, balance changes waiting for a second person, frozen wallets and failed provider checks.', render: async () => {
+    const list = data(await api('wallet', 'GET', '/api/v1/admin/wallet/alerts')) || [];
+    return list.length ? list.map(a => h('div', {class: 'card'}, h('span', {class: 'pill'}, a.severity), ' ', h('b', {}, a.title), h('div', {class: 'muted'}, a.detail))) : [empty('Nothing needs attention.')];
   }},
-  {title: 'To reconcile', admin: true, roles: ['FINANCE'], sub: 'Payments waiting for a staff decision.', render: async () => {
-    const s = data(await api('wallet', 'GET', '/api/v1/admin/reconciliation/pending'));
-    return h('div', {class: 'card'}, h('pre', {}, JSON.stringify(s, null, 2)));
+  {title: 'Wallets', admin: true, roles: ['FINANCE'], sub: 'Find a wallet by email or user id. Freeze it, or ask for its balance to be changed. A different staff member approves the change under Adjustments.', render: async () => {
+    const found = WALLET_QUERY.length >= 3 ? data(await api('wallet', 'GET', '/api/v1/admin/wallet/wallets/search?query=' + encodeURIComponent(WALLET_QUERY))) || [] : [];
+    return [form('Find a wallet', [{name: 'q', label: 'Email or user id, at least 3 letters', value: WALLET_QUERY}], 'Search', async v => { WALLET_QUERY = v.q.trim(); refresh(); }),
+      ...(WALLET_QUERY.length < 3 ? [] : found.length ? found.map(walletCard) : [empty('No wallet matches.')])];
+  }},
+  {title: 'Adjustments', admin: true, roles: ['FINANCE'], sub: 'Balance changes wait here for a second person. You cannot approve your own request.', render: async () => {
+    const list = data(await api('wallet', 'GET', '/api/v1/admin/wallet/adjustment-requests?status=ALL')) || [];
+    return list.length ? list.map(r => h('div', {class: 'card'},
+      h('span', {class: 'pill'}, r.status), ' ', h('b', {}, (r.type === 'CREDIT' ? 'Add ' : 'Take ') + money(r.amount, 'USD') + (r.type === 'CREDIT' ? ' to ' : ' from ') + r.accountNumber),
+      h('div', {}, r.reason),
+      h('div', {class: 'muted'}, 'Asked by ' + r.requestedBy + ', ' + when(r.createdAt) + (r.decidedBy ? '. ' + r.status + ' by ' + r.decidedBy : '') + (r.decisionNote ? '. ' + r.decisionNote : '')),
+      r.status === 'PENDING' ? h('div', {class: 'row'},
+        btn('Approve', async () => {
+          await confirmed(h => api('wallet', 'POST', '/api/v1/admin/wallet/adjustment-requests/' + encodeURIComponent(r.id) + '/approve', {}, h));
+          toast('The balance was changed'); refresh();
+        }),
+        btn('Reject', async () => {
+          const v = await dialog('Reject', {fields: [{name: 'note', label: 'Reason'}], ok: 'Reject'});
+          if (!v || !v.note) return;
+          await api('wallet', 'POST', '/api/v1/admin/wallet/adjustment-requests/' + encodeURIComponent(r.id) + '/reject', {note: v.note});
+          refresh();
+        }, 'alt')) : false)) : [empty('No adjustment requests yet.')];
+  }},
+  {title: 'Gateway balances', admin: true, roles: ['FINANCE'], sub: 'What each provider holds for the company. M-Pesa answers a few moments after you ask.', render: async () => {
+    const saved = Object.fromEntries((data(await api('wallet', 'GET', '/api/v1/admin/gateway-balances/saved')) || []).map(s => [s.provider, s]));
+    return PROVIDERS.map(name => {
+      const s = saved[name];
+      const lines = !s ? 'Never checked.' : [...(s.balances || []).map(b => b.currency + ': ' + Object.entries(b.amounts || {}).map(([k, v]) => k + ' ' + v).join(', ')), s.message, s.lastUpdated ? 'Checked ' + when(s.lastUpdated) : ''].filter(Boolean).join('. ');
+      return h('div', {class: 'card'}, h('b', {}, name), ' ', s ? h('span', {class: 'pill'}, s.status) : false, h('div', {class: 'muted'}, lines),
+        h('div', {class: 'row'}, btn('Check now', async () => {
+          const r = data(await api('wallet', 'GET', '/api/v1/admin/gateway-balances/' + name.toLowerCase()));
+          toast((r && r.message) || 'Checked'); refresh();
+        }, 'alt')));
+    });
+  }},
+  {title: 'To reconcile', admin: true, roles: ['FINANCE'], sub: 'Payments waiting for a staff decision. Approve or reject them in the app.', render: async () => {
+    const list = data(await api('wallet', 'GET', '/api/v1/admin/reconciliation/pending')) || [];
+    return list.length ? list.map(x => h('div', {class: 'card'}, h('b', {}, x.displaySummary), x.amount != null ? ' ' + money(x.amount, 'USD') : false,
+      h('div', {class: 'muted'}, 'Waiting ' + x.minutesPending + ' minutes. Reference ' + x.reference + (x.resolutionMessage ? '. ' + x.resolutionMessage : '')))) : [empty('Nothing is waiting.')];
   }},
   {title: 'Creditor payouts', admin: true, roles: ['FINANCE'], sub: 'Record money paid to the creditor of a debt campaign.', render: () =>
     form('Record a creditor payout', [{name: 'campaignId', label: 'Campaign ID'}, {name: 'reference', label: 'Payment reference'}, {name: 'amount', label: 'Amount in USD', type: 'number'}], 'Record', async v => {

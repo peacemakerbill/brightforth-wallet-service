@@ -5,6 +5,7 @@ import com.brightforth.wallet.models.Disbursement;
 import com.brightforth.wallet.models.MpesaOperation;
 import com.brightforth.wallet.models.enums.TransactionStatus;
 import com.brightforth.wallet.models.enums.TransactionType;
+import com.brightforth.wallet.services.AdjustmentApprovalService;
 import com.brightforth.wallet.services.AdminWalletService;
 import com.brightforth.wallet.services.DisbursementService;
 import com.brightforth.wallet.services.MpesaOperationsService;
@@ -32,6 +33,7 @@ import java.util.Map;
 public class AdminWalletController {
 
     private final AdminWalletService adminWalletService;
+    private final AdjustmentApprovalService adjustmentApprovalService;
     private final DisbursementService disbursementService;
     private final MpesaOperationsService mpesaOperationsService;
     private final PullTransactionService pullTransactionService;
@@ -85,6 +87,7 @@ public class AdminWalletController {
             @PathVariable String userId,
             @Valid @RequestBody ManualAdjustmentRequest request,
             Authentication auth) {
+        adjustmentApprovalService.requireDirectAllowed(request.getAmount());
         return ResponseEntity.ok(ApiResponse.success("Wallet credited successfully",
                 adminWalletService.creditWallet(userId, request, auth.getName())));
     }
@@ -95,6 +98,7 @@ public class AdminWalletController {
             @PathVariable String userId,
             @Valid @RequestBody ManualAdjustmentRequest request,
             Authentication auth) {
+        adjustmentApprovalService.requireDirectAllowed(request.getAmount());
         return ResponseEntity.ok(ApiResponse.success("Wallet debited successfully",
                 adminWalletService.debitWallet(userId, request, auth.getName())));
     }

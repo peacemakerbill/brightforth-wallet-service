@@ -2,6 +2,16 @@
 
 Generated from the controllers. Every `/api/v1` route expects `Authorization: Bearer <access token>`. Amounts are US dollars as decimals, except the `/internal/ledger` routes and creditor payouts, which use whole cents. Provider callbacks under `/payments` carry no token and check each provider's own signature or secret. `/internal` routes need the shared `X-Internal-Api-Key` and must not be exposed to the internet.
 
+## Adjustment Request Controller
+
+| Method | Path |
+|---|---|
+| `POST` | `/api/v1/admin/wallet/adjustment-requests` |
+| `GET` | `/api/v1/admin/wallet/adjustment-requests` |
+| `POST` | `/api/v1/admin/wallet/adjustment-requests/{id}/approve` |
+| `POST` | `/api/v1/admin/wallet/adjustment-requests/{id}/reject` |
+| `GET` | `/api/v1/admin/wallet/alerts` |
+
 ## Admin Exchange Rate Controller
 
 | Method | Path |

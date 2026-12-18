@@ -138,6 +138,12 @@ Withdrawals and transfers have always needed a fresh password confirmation. The 
 
 Each person has a list of what happened on their wallet: money received and sent by transfer, a request made for them, declined or paid, the result of a scheduled top-up, and a change of limit. `GET /api/v1/wallet/notifications` returns the last 50 with the unread count, `GET /api/v1/wallet/notifications/unread` only the count, and `POST` to `/{id}/read` or `/read-all` marks them. The database removes each one after 90 days. Saving a notification never holds up or fails a payment. Withdrawal results are not in this list yet. They are in the Activity and History tabs and arrive by email.
 
+### Balance adjustments and alerts
+
+Finance staff can change a wallet balance by hand, for a duplicate charge or a wrong top-up. Up to `WALLET_ADJUSTMENTS_DIRECT_LIMIT_USD` (USD 100 by default) one person can do it straight away through `POST /api/v1/admin/wallet/wallets/{userId}/credit` or `debit`. Above that, and always in the app, a staff member creates an adjustment request with a reason, and a different staff member approves or rejects it. Only the approval changes the balance, and the record names both people. The owner of the wallet gets a notification with the reason. Approving and the direct routes ask for a fresh password confirmation. A request that cannot be applied, for example because the balance is too low, is marked failed and nothing changes.
+
+`GET /api/v1/admin/wallet/alerts` lists what needs attention: deposits and withdrawals still pending after `WALLET_ALERTS_STUCK_MINUTES` (60 by default), adjustments waiting for a second person, frozen wallets, and provider balance checks that failed or are over a day old. The app shows them in the Alerts tab, next to Wallets (find, freeze, ask for an adjustment), Adjustments and Providers (what each provider holds, with a Check now button).
+
 ### Depositing with mobile money
 
 <img src="docs/assets/seq-flutterwave.svg" width="100%" alt="Sequence: deposit with mobile money through Flutterwave">
@@ -313,6 +319,8 @@ Settings are read from environment variables, or from `.env` in the project root
 | `COMMISSION_GATEWAY_RATE` | no | `0.03` | Fee on withdrawals through a provider, as a fraction |
 | `WALLET_LIMITS_PER_TRANSACTION_USD` | no | `2000` | The most one withdrawal, transfer or paid request may cost, fee included, in US dollars |
 | `WALLET_LIMITS_DAILY_USD` | no | `5000` | The most that may leave one wallet in any 24 hours, in US dollars. A person's own limit can only be lower |
+| `WALLET_ADJUSTMENTS_DIRECT_LIMIT_USD` | no | `100` | The most one staff member may add to or take from a balance alone. Above it a second person must approve. Set `0` to require approval for every change |
+| `WALLET_ALERTS_STUCK_MINUTES` | no | `60` | How long a deposit or withdrawal may stay pending before it is listed as an alert |
 
 The provider variables are listed in [`.env.example`](.env.example), grouped by provider. Each callback address can be set on its own (for example `MPESA_B2C_RESULT_URL`) when it must differ from the one built from `PUBLIC_URL`.
 
@@ -350,6 +358,8 @@ Every route is listed in [docs/api.md](docs/api.md). A Postman collection is in 
 | `GET` | `/api/v1/wallet/notifications` | My notifications and the unread count |
 | `GET` | `/api/v1/wallet/topups` | My scheduled card top-ups. `POST` adds one |
 | `GET` | `/api/v1/admin/finance/reports/summary` | Totals (finance) |
+| `GET` | `/api/v1/admin/wallet/alerts` | What needs attention (finance) |
+| `POST` | `/api/v1/admin/wallet/adjustment-requests` | Ask for a balance change. `GET` lists them, `/{id}/approve` and `/{id}/reject` decide (finance) |
 | `GET` | `/api/v1/admin/reconciliation/pending` | Payments waiting for a decision (finance) |
 
 `/internal` routes are for other Brightforth services and carry the shared key. The funding service uses `/internal/ledger/contribute`, `settle`, `release` and `refund`, in whole cents.
