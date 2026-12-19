@@ -26,7 +26,9 @@ public class PayeeService {
             "WALLET", Set.of("email"),
             "FLUTTERWAVE", Set.of("currency", "destination", "flutterwaveTransferType", "flutterwaveAccountNumber",
                     "flutterwaveAccountBank", "flutterwaveBeneficiaryName"),
-            "NOWPAYMENTS", Set.of("nowPaymentsCurrency", "destination"));
+            "NOWPAYMENTS", Set.of("nowPaymentsCurrency", "destination"),
+            "MPESA_TILL", Set.of("number", "organizationName"),
+            "MPESA_PAYBILL", Set.of("number", "accountReference", "organizationName"));
 
     private final PayeeRepository payees;
 
@@ -49,7 +51,7 @@ public class PayeeService {
         String kind = provider == null ? "" : provider.trim().toUpperCase(Locale.ROOT);
         Set<String> keys = ALLOWED.get(kind);
         if (keys == null) {
-            throw new IllegalArgumentException("A recipient is a WALLET, FLUTTERWAVE or NOWPAYMENTS one.");
+            throw new IllegalArgumentException("A recipient is a WALLET, FLUTTERWAVE, NOWPAYMENTS, MPESA_TILL or MPESA_PAYBILL one.");
         }
         Map<String, String> clean = new LinkedHashMap<>();
         if (details != null) {
@@ -68,6 +70,9 @@ public class PayeeService {
         }
         if (clean.isEmpty()) {
             throw new IllegalArgumentException("Add the recipient's details.");
+        }
+        if (kind.startsWith("MPESA_") && !clean.getOrDefault("number", "").matches("\\d{5,7}")) {
+            throw new IllegalArgumentException("A till or paybill number has 5 to 7 digits.");
         }
         if ("WALLET".equals(kind) && !clean.getOrDefault("email", "").contains("@")) {
             throw new IllegalArgumentException("A wallet recipient needs the email of their wallet.");

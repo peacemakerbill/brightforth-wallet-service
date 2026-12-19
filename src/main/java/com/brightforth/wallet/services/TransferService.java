@@ -70,8 +70,23 @@ public class TransferService {
 
     @Transactional
     public PaymentResponse transfer(String senderUserId, TransferRequest request) {
-        return executeTransfer(senderUserId, request.getRecipientAccountNumber(), request.getAmount(),
+        return executeTransfer(senderUserId, recipientAccount(request), request.getAmount(),
                 request.getDescription(), request.getReference(), "USER");
+    }
+
+    /** The email of the wallet to pay: found from the person's id when one is given, else the account that was typed. */
+    private String recipientAccount(TransferRequest request) {
+        String id = request.getRecipientUserId();
+        if (id != null && !id.isBlank()) {
+            return walletRepository.findByUserId(id.trim())
+                    .orElseThrow(() -> new WalletNotFoundException("That person does not have a wallet yet."))
+                    .getAccountNumber();
+        }
+        String account = request.getRecipientAccountNumber();
+        if (account == null || account.isBlank()) {
+            throw new IllegalArgumentException("Choose who to send the money to.");
+        }
+        return account;
     }
 
     @Transactional

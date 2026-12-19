@@ -1,5 +1,6 @@
 package com.brightforth.wallet.services;
 
+import com.brightforth.wallet.models.dto.B2BWithdrawalRequest;
 import com.brightforth.wallet.models.dto.B2PochiRequest;
 import com.brightforth.wallet.models.dto.DisbursementRequest;
 import com.brightforth.wallet.models.dto.DisbursementResponse;
@@ -400,8 +401,136 @@ public class MpesaDisbursementService {
         return new DisbursementResponse(disbursement.getId(), disbursement.getStatus().name(), message);
     }
 
+    // B2B from a customer's own wallet (pay a till or a paybill)
+    // The business name is always checked first with B2B Hakikisha, and the wallet is debited only once M-Pesa confirms,
+    // exactly as for B2C and B2Pochi. The channel is B2B_WALLET so it is never mistaken for a company payment (channel B2B,
+    // no wallet), which is recorded as a company expense instead.
+
+    @Transactional
+    public DisbursementResponse processB2BWithdrawal(String userId, B2BWithdrawalRequest request) {
+        String reference = request.getReference() != null
+                ? request.getReference()
+                : "B2B-" + userId + "-" + System.currentTimeMillis();
+        idempotencyService.checkIdempotency(reference);
+
+        String kind = OrgOwnerService.normalizeKind(request.getKind());
+        String number = OrgOwnerService.cleanNumber(request.getNumber());
+        String account = request.getAccountReference() == null ? "" : request.getAccountReference().trim();
+        if ("PAYBILL".equals(kind) && account.isEmpty()) {
+            throw new IllegalArgumentException("A paybill needs the account number to pay into.");
+        }
+        if (account.length() > 40) {
+            throw new IllegalArgumentException("Keep the account number to 40 characters.");
+        }
+
+        Wallet wallet = walletRepository.findByUserId(userId)
+                .orElseThrow(() -> new WalletNotFoundException("Wallet not found for userId: " + userId));
+        if (wallet.isFrozen()) throw new WalletFrozenException("Wallet is frozen");
+
+        String enteredCurrency = request.getCurrency();
+        if (enteredCurrency == null || enteredCurrency.isBlank()) {
+            enteredCurrency = wallet.getPreferredCurrency();
+        }
+        if (enteredCurrency == null || enteredCurrency.isBlank()) {
+            enteredCurrency = "USD";
+        }
+        enteredCurrency = enteredCurrency.trim().toUpperCase();
+        BigDecimal kesToSend = exchangeRateService.convert(request.getAmount(), enteredCurrency, "KES");
+        if (kesToSend.compareTo(new BigDecimal("10.00")) < 0) {
+            throw new IllegalArgumentException("The smallest payment to a till or paybill is KES 10 (you entered "
+                    + request.getAmount().toPlainString() + " " + enteredCurrency + ", which is KES "
+                    + kesToSend.toPlainString() + ").");
+        }
+        log.info("B2B wallet withdrawal priced: entered={} {} kes={}", request.getAmount(), enteredCurrency, kesToSend);
+
+        BigDecimal commission = commissionService.calculateGatewayCommission(kesToSend);
+        BigDecimal totalDebit = kesToSend.add(commission);
+        BigDecimal totalDebitCheckUsd = exchangeRateService.convert(totalDebit, "KES", "USD");
+
+        if (wallet.getBalance().compareTo(totalDebitCheckUsd) < 0) {
+            throw new InsufficientFundsException("Insufficient funds. This payment needs USD "
+                    + totalDebitCheckUsd.toPlainString() + " including the fee, and your balance is USD "
+                    + wallet.getBalance().setScale(2, RoundingMode.HALF_UP).toPlainString() + ".");
+        }
+        BigDecimal held = pendingWithdrawals.reservedUsd(wallet.getId());
+        if (held.signum() > 0 && wallet.getBalance().subtract(held).compareTo(totalDebitCheckUsd) < 0) {
+            throw new InsufficientFundsException(PendingWithdrawals.shortage(wallet.getBalance(), held, totalDebitCheckUsd));
+        }
+
+        BigDecimal rate = exchangeRateService.getRate("KES", "USD");
+        BigDecimal usdAmount = kesToSend.multiply(rate).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalDebitedUsd = totalDebit.multiply(rate).setScale(2, RoundingMode.HALF_UP);
+
+        Disbursement disbursement = new Disbursement();
+        disbursement.setUserId(userId);
+        disbursement.setWalletId(wallet.getId());
+        disbursement.setAmount(usdAmount);
+        disbursement.setTotalDebited(totalDebitedUsd);
+        disbursement.setTotalDebitedUsd(totalDebitedUsd);
+        disbursement.setCommissionRate(commissionService.getGatewayRate());
+        disbursement.setCurrency("USD");
+        disbursement.setNativeAmount(kesToSend);
+        disbursement.setNativeCurrency("KES");
+        disbursement.setDestination(number);
+        disbursement.setProvider("MPESA");
+        disbursement.setChannel("B2B_WALLET");
+        disbursement.setReference(reference);
+
+        QueryOrgInfoRequest orgAsk = new QueryOrgInfoRequest();
+        orgAsk.setIdentifierType(OrgOwnerService.identifierType(kind));
+        orgAsk.setIdentifier(number);
+        QueryOrgInfoResponse org = mpesaService.queryOrgInfo(orgAsk);
+        if (!org.isSuccess()) {
+            log.warn("B2B Hakikisha check failed for a wallet payment to {} {}: {}", kind, number, org.getResponseMessage());
+            disbursement.setStatus(DisbursementStatus.FAILED);
+            disbursement.setFailureReason("The business could not be verified: " + org.getResponseMessage());
+            disbursementRepository.save(disbursement);
+            return new DisbursementResponse(disbursement.getId(), disbursement.getStatus().name(),
+                    "This " + ("TILL".equals(kind) ? "till" : "paybill")
+                            + " number could not be verified, so nothing was sent.");
+        }
+        disbursement.setVerifiedRecipientName(org.getOrganizationName());
+        disbursement.setVerifiedChargeProfileId(org.getChargeProfileId());
+
+        MpesaB2BRequest send = new MpesaB2BRequest();
+        send.setAmount(kesToSend);
+        send.setCurrency("KES");
+        send.setReceiverShortcode(number);
+        send.setCommandId("TILL".equals(kind) ? "BusinessBuyGoods" : "BusinessPayBill");
+        send.setReceiverIdentifierType(OrgOwnerService.identifierType(kind));
+        send.setAccountReference(account.isEmpty() ? "Brightforth" : account);
+        send.setRemarks(request.getRemarks() == null || request.getRemarks().isBlank()
+                ? "Payment from a Brightforth wallet" : request.getRemarks().trim());
+        send.setReference(reference);
+
+        com.brightforth.wallet.models.dto.MpesaB2BResponse result;
+        try {
+            result = mpesaService.sendB2B(send);
+        } catch (Exception e) {
+            log.error("B2B wallet withdrawal threw before a result could be returned: userId={}", userId, e);
+            disbursement.setStatus(DisbursementStatus.FAILED);
+            disbursement.setFailureReason("B2B initiation failed: " + e.getMessage());
+            disbursementRepository.save(disbursement);
+            return new DisbursementResponse(disbursement.getId(), disbursement.getStatus().name(),
+                    disbursement.getFailureReason());
+        }
+
+        if (result.isSuccess()) {
+            disbursement.setStatus(DisbursementStatus.PENDING);
+            disbursement.setProviderReference(result.getConversationId());
+        } else {
+            disbursement.setStatus(DisbursementStatus.FAILED);
+            disbursement.setFailureReason(result.getMessage());
+        }
+        disbursementRepository.save(disbursement);
+        String message = result.isSuccess()
+                ? "Payment to " + org.getOrganizationName() + " queued with M-Pesa. Your wallet is debited once M-Pesa confirms it."
+                : result.getMessage();
+        return new DisbursementResponse(disbursement.getId(), disbursement.getStatus().name(), message);
+    }
+
     // Reconciliation from Safaricom's ResultURL callback
-    // Shared by all three channels above (B2C, B2C_POCHI, B2B) -
+    // Shared by all the channels above (B2C, B2C_POCHI, B2B_WALLET, B2B) -
     // Safaricom's callback shape is identical regardless of channel.
 
     @Transactional
@@ -422,7 +551,8 @@ public class MpesaDisbursementService {
         if (success) {
             d.setStatus(DisbursementStatus.SUCCESS);
 
-            if (("B2C".equals(d.getChannel()) || "B2C_POCHI".equals(d.getChannel())) && d.getWalletId() != null) {
+            if (("B2C".equals(d.getChannel()) || "B2C_POCHI".equals(d.getChannel()) || "B2B_WALLET".equals(d.getChannel()))
+                    && d.getWalletId() != null) {
                 // Funds have now actually left via M-Pesa - this is the
                 // FIRST time the wallet is touched for this disbursement
                 // (see disburseMpesa/processB2PochiPayment, which no

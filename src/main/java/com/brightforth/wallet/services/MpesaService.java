@@ -236,7 +236,8 @@ public class MpesaService {
         body.put("SecurityCredential",     securityCredential);
         body.put("CommandID",              req.getCommandId() != null ? req.getCommandId() : b2b.getCommandId());
         body.put("SenderIdentifierType",   b2b.getSenderIdentifierType());
-        body.put("RecieverIdentifierType", b2b.getReceiverIdentifierType());
+        body.put("RecieverIdentifierType",
+                req.getReceiverIdentifierType() != null ? req.getReceiverIdentifierType() : b2b.getReceiverIdentifierType());
         body.put("Amount",                 req.getAmount().intValue());
         body.put("PartyA",                 b2b.getShortcode());
         body.put("PartyB",                 req.getReceiverShortcode());

@@ -343,6 +343,12 @@ public class DisbursementService {
         return mpesaDisbursementService.processB2BPayment(initiatedByUserId, request);
     }
 
+    /** A customer paying a till or a paybill from their own wallet. The business name is checked first. */
+    public DisbursementResponse processB2BWithdrawal(String userId,
+                                                      com.brightforth.wallet.models.dto.B2BWithdrawalRequest request) {
+        return mpesaDisbursementService.processB2BWithdrawal(userId, request);
+    }
+
     // NOWPayments 2FA verification passthrough
     // Same reasoning as the passthroughs above - DisbursementController
     // calls this on DisbursementService directly, so kept reachable here

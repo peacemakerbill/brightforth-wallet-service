@@ -1,6 +1,7 @@
 package com.brightforth.wallet.controllers;
 
 import com.brightforth.wallet.models.dto.ApiResponse;
+import com.brightforth.wallet.models.dto.B2BWithdrawalRequest;
 import com.brightforth.wallet.models.dto.B2PochiRequest;
 import com.brightforth.wallet.models.dto.DisbursementRecordResponse;
 import com.brightforth.wallet.models.dto.DisbursementRequest;
@@ -61,6 +62,23 @@ public class DisbursementController {
         limitService.check(auth.getName(), "WITHDRAWAL", "MPESA", request.getAmount(), request.getCurrency());
         DisbursementResponse response = disbursementService.processB2PochiPayment(userId, request);
         return ResponseEntity.ok(ApiResponse.success("B2Pochi disbursement initiated", response));
+    }
+
+    /**
+     * Pays a till or a paybill out of the caller's own wallet. The business name is checked with B2B Hakikisha first,
+     * and the wallet is debited only once M-Pesa confirms the payment.
+     * POST /disbursements/b2b
+     */
+    @PostMapping("/b2b")
+    public ResponseEntity<ApiResponse<DisbursementResponse>> disburseToBusiness(
+            @Valid @RequestBody B2BWithdrawalRequest request,
+            Authentication auth,
+            HttpServletRequest httpRequest) {
+        String userId = (String) httpRequest.getAttribute("userId");
+        if (userId == null) userId = auth.getName();
+        limitService.check(auth.getName(), "WITHDRAWAL", "MPESA", request.getAmount(), request.getCurrency());
+        DisbursementResponse response = disbursementService.processB2BWithdrawal(userId, request);
+        return ResponseEntity.ok(ApiResponse.success("B2B disbursement initiated", response));
     }
 
     /**

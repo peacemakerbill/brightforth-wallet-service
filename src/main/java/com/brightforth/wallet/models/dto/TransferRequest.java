@@ -1,7 +1,6 @@
 package com.brightforth.wallet.models.dto;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import lombok.Data;
@@ -18,8 +17,11 @@ public class TransferRequest {
     @Positive(message = "Amount must be greater than zero")
     private BigDecimal amount;
 
-    @NotBlank(message = "Recipient account number (email) is required")
-    private String recipientAccountNumber; // recipient's email
+    /** The recipient's wallet email. Not needed when recipientUserId is given. */
+    private String recipientAccountNumber;
+
+    /** The recipient's user id, from a search. The wallet is found by it, so the app never needs their email. */
+    private String recipientUserId;
 
     /**
      * The reason for this transfer (e.g. "Rent split", "Repaying a

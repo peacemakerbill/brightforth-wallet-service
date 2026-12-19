@@ -18,7 +18,7 @@ public class Payee {
     private String id;
     private String userId;
     private String name;
-    /** WALLET, FLUTTERWAVE or NOWPAYMENTS. */
+    /** WALLET, FLUTTERWAVE, NOWPAYMENTS, MPESA_TILL or MPESA_PAYBILL. */
     private String provider;
     private Map<String, String> details = new LinkedHashMap<>();
     private LocalDateTime createdAt;

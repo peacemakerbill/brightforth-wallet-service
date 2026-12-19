@@ -55,4 +55,7 @@ public class MpesaB2BRequest {
      * the real KES amount before being sent to Safaricom.
      */
     private String currency;
+
+    /** Safaricom's identifier type of the receiver: 2 for a till, 4 for a paybill. Defaults to the configured value when omitted. */
+    private String receiverIdentifierType;
 }

@@ -1,6 +1,7 @@
 package com.brightforth.wallet.controllers;
 
 import com.brightforth.wallet.models.dto.ApiResponse;
+import com.brightforth.wallet.repositories.WalletRepository;
 import com.brightforth.wallet.services.PaymentRequestService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -23,8 +24,9 @@ import java.util.Map;
 public class PaymentRequestController {
 
     private final PaymentRequestService requests;
+    private final WalletRepository wallets;
 
-    /** Body: {"amount": 12.5, "note": "Dinner", "payerEmail": "optional@example.com"}. */
+    /** Body: {"amount": 12.5, "note": "Dinner", "payerEmail": "optional@example.com"}. A "payerUserId" can be sent instead of the email. */
     @PostMapping
     public ResponseEntity<ApiResponse<PaymentRequestService.View>> create(@RequestBody Map<String, Object> body,
                                                                           Authentication auth, HttpServletRequest request) {
@@ -34,8 +36,15 @@ public class PaymentRequestController {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("Enter the amount as a number.");
         }
+        String payerEmail = text(body.get("payerEmail"));
+        String payerUserId = text(body.get("payerUserId"));
+        if (payerUserId != null && !payerUserId.isBlank()) {
+            payerEmail = wallets.findByUserId(payerUserId.trim())
+                    .orElseThrow(() -> new IllegalArgumentException("That person does not have a wallet yet."))
+                    .getAccountNumber();
+        }
         return ResponseEntity.ok(ApiResponse.success("Request created", requests.create(userId(request), auth.getName(),
-                amount, text(body.get("note")), text(body.get("payerEmail")))));
+                amount, text(body.get("note")), payerEmail)));
     }
 
     /** The requests you made, and the open ones made for you. */
