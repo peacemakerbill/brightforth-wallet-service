@@ -21,6 +21,9 @@ spring:
       mail:
         smtp:
           auth: true
+          connectiontimeout: 8000
+          timeout: 15000
+          writetimeout: 15000
           starttls:
             enable: true
             required: true
