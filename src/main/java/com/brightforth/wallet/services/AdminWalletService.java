@@ -63,11 +63,11 @@ public class AdminWalletService {
     }
 
     public WalletResponse freezeWallet(String userId) {
-        return walletService.freezeWallet(userId);
+        return walletService.freezeWallet(userId, true);
     }
 
     public WalletResponse unfreezeWallet(String userId) {
-        return walletService.unfreezeWallet(userId);
+        return walletService.unfreezeWallet(userId, true);
     }
 
     /**
@@ -311,6 +311,7 @@ public class AdminWalletService {
         response.setPreferredCurrency(wallet.getPreferredCurrency() == null || wallet.getPreferredCurrency().isBlank()
                 ? "USD" : wallet.getPreferredCurrency());
         response.setFrozen(wallet.isFrozen());
+        response.setFrozenByStaff(wallet.isFrozenByStaff());
         return response;
     }
 

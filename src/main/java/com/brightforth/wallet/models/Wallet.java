@@ -49,6 +49,12 @@ public class Wallet {
     private boolean isFrozen = false;
 
     /**
+     * True when support froze the wallet. The owner can lift a freeze they made themselves,
+     * but not one that support made. Wallets frozen before this field existed read false.
+     */
+    private boolean frozenByStaff = false;
+
+    /**
      * PayPal email the user wants payouts sent to. Resolved authoritatively
      * from here for PayPal disbursements (see DisbursementService) - never
      * taken from the disbursement request itself, same reasoning as M-Pesa's

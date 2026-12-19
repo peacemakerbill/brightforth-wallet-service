@@ -21,6 +21,9 @@ public class WalletResponse {
     private String preferredCurrency;
     private boolean isFrozen;
 
+    /** True when support froze the wallet, so only support can unfreeze it. */
+    private boolean frozenByStaff;
+
     /** Null if never set. */
     private String paypalEmail;
 

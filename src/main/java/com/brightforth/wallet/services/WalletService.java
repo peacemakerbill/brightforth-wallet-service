@@ -177,29 +177,45 @@ public class WalletService {
      */
     @Transactional
     public WalletResponse freezeWallet(String userId) {
+        return freezeWallet(userId, false);
+    }
+
+    /**
+     * A freeze made by support is marked as such. Support may also take over a freeze the owner made,
+     * so that the owner can no longer lift it.
+     */
+    @Transactional
+    public WalletResponse freezeWallet(String userId, boolean byStaff) {
         Wallet wallet = walletRepository.findByUserId(userId)
                 .orElseThrow(() -> new WalletNotFoundException("Wallet not found for userId: " + userId));
 
-        if (wallet.isFrozen()) {
+        if (wallet.isFrozen() && (!byStaff || wallet.isFrozenByStaff())) {
             log.warn("Freeze rejected - wallet already frozen for userId: {}", userId);
             throw new WalletAlreadyFrozenException("This wallet is already frozen.");
         }
 
         wallet.setFrozen(true);
+        wallet.setFrozenByStaff(byStaff);
         wallet = walletRepository.save(wallet);
-        log.info("Wallet frozen for userId: {}", userId);
+        log.info("Wallet frozen for userId: {} (by staff: {})", userId, byStaff);
 
         return mapToResponse(wallet);
     }
 
     /**
-     * Unfreeze wallet.
+     * Unfreeze wallet, as its owner.
      *
      * Rejects if the wallet is not currently frozen - same reasoning as
-     * freezeWallet above: an explicit error beats a silent no-op.
+     * freezeWallet above: an explicit error beats a silent no-op. A freeze
+     * made by support can only be lifted by support.
      */
     @Transactional
     public WalletResponse unfreezeWallet(String userId) {
+        return unfreezeWallet(userId, false);
+    }
+
+    @Transactional
+    public WalletResponse unfreezeWallet(String userId, boolean byStaff) {
         Wallet wallet = walletRepository.findByUserId(userId)
                 .orElseThrow(() -> new WalletNotFoundException("Wallet not found for userId: " + userId));
 
@@ -207,10 +223,15 @@ public class WalletService {
             log.warn("Unfreeze rejected - wallet is not frozen for userId: {}", userId);
             throw new WalletNotFrozenException("This wallet is not frozen - nothing to unfreeze.");
         }
+        if (!byStaff && wallet.isFrozenByStaff()) {
+            log.warn("Unfreeze rejected - support froze the wallet of userId: {}", userId);
+            throw new WalletFrozenException("Support froze this wallet, so only support can unfreeze it.");
+        }
 
         wallet.setFrozen(false);
+        wallet.setFrozenByStaff(false);
         wallet = walletRepository.save(wallet);
-        log.info("Wallet unfrozen for userId: {}", userId);
+        log.info("Wallet unfrozen for userId: {} (by staff: {})", userId, byStaff);
 
         return mapToResponse(wallet);
     }
@@ -681,6 +702,7 @@ public class WalletService {
         response.setCurrency(wallet.getCurrency());
         response.setPreferredCurrency(preferredOf(wallet));
         response.setFrozen(wallet.isFrozen());
+        response.setFrozenByStaff(wallet.isFrozenByStaff());
         response.setPaypalEmail(wallet.getPaypalEmail());
         response.setMpesaPhoneNumber(wallet.getMpesaPhoneNumber());
         response.setPochiPhoneNumber(wallet.getPochiPhoneNumber());
