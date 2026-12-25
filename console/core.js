@@ -197,7 +197,7 @@ async function socialFinish(proof) {
 async function socialReturn() {
   const q = new URLSearchParams(location.search), ticket = q.get('bf_ticket'), error = q.get('bf_error');
   if (!ticket && !error) return false;
-  history.replaceState(null, '', location.pathname);
+  window.history.replaceState(null, '', location.pathname);
   if (error) { toast(error); return false; }
   let verifier = null;
   try { verifier = sessionStorage.getItem('bf.verifier'); sessionStorage.removeItem('bf.verifier'); } catch {}
@@ -206,25 +206,158 @@ async function socialReturn() {
   await attempt(async () => { done = await socialFinish({verifier, ticket}); });
   return done;
 }
+// Signed-out pages. Each step is its own page with its own address (#/signin, #/signup, ...), the same steps as the Brightforth app.
+const MARKS = {google: 'data:image/png;base64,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', facebook: 'data:image/png;base64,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', github: 'data:image/png;base64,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', githubDark: 'data:image/png;base64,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', apple: 'data:image/png;base64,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', appleDark: 'data:image/png;base64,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'};
 const SOCIAL_ORDER = ['google', 'github', 'facebook', 'apple'];
-function socialButtons(title = 'Or sign in with') {
-  const box = h('div', {class: 'card social'});
-  const draw = ready => {
-    const names = [...SOCIAL_ORDER, ...(ready || []).filter(x => !SOCIAL_ORDER.includes(x))];
-    box.replaceChildren(h('h4', {}, title),
-      h('div', {class: 'row'}, names.map(x => {
-        const on = ready && ready.includes(x);
-        const b = btn(SOCIAL_NAMES[x] || x, () => socialStart(x), 'alt');
-        if (!on) { b.disabled = true; b.title = ready ? 'Not set up on the auth service yet' : 'Checking the auth service'; }
-        return b;
-      })),
-      h('p', {class: 'muted'}, ready === null ? 'The auth service on port 9101 did not answer, so social sign-in cannot start. Start it and reload this page.'
-        : ready && ready.length ? 'Signing in with a provider creates your account the first time, so this is also how you sign up.'
-        : 'None of these providers is configured yet. Add a provider\'s client ID and secret to the auth service .env file, as its README describes, and restart it.'));
-  };
-  draw(undefined);
-  api('auth', 'GET', '/api/v1/auth/social/providers').then(draw).catch(() => draw(null));
-  return box;
+const AUTH = {email: '', password: '', sentTo: '', note: '', providers: undefined, second: null, sms: false, start: null, keep: false};
+const providerList = () => api('auth', 'GET', '/api/v1/auth/social/providers').catch(() => null);
+const markEl = id => {
+  const img = (key, cls) => h('img', {class: 'mark ' + cls, src: MARKS[key], alt: '', width: '24', height: '24'});
+  return MARKS[id + 'Dark'] ? h('span', {class: 'marks'}, img(id, 'lm'), img(id + 'Dark', 'dm')) : h('span', {class: 'marks'}, img(id, ''));
+};
+async function pickProvider(id) {
+  if (!AUTH.providers) AUTH.providers = await providerList();
+  if (!AUTH.providers) return toast('Cannot reach the auth service on port 9101. Start it and try again.');
+  if (!AUTH.providers.includes(id)) return toast(`${SOCIAL_NAMES[id]} sign-in is not set up on this server yet. Add its keys to the auth service .env file and switch it on in the admin settings.`);
+  await socialStart(id);
+}
+function socialButtons(label) {
+  return h('div', {class: 'social'},
+    h('div', {class: 'or'}, h('span', {class: 'rule'}), h('span', {}, label), h('span', {class: 'rule'})),
+    h('div', {class: 'prov'}, SOCIAL_ORDER.map(id => h('button', {class: 'btn alt prov-btn', type: 'button', onclick: () => attempt(() => pickProvider(id))}, markEl(id), SOCIAL_NAMES[id]))));
+}
+const authGo = (route, note = '') => {
+  AUTH.note = note; AUTH.keep = true;
+  if (location.hash === '#/' + route) { AUTH.keep = false; authRender(); } else location.hash = '#/' + route;
+};
+const lnk = (text, route) => h('a', {class: 'lnk', href: '#/' + route}, text);
+const lnkBtn = (text, fn) => h('button', {class: 'lnk', type: 'button', onclick: () => attempt(fn)}, text);
+const links = (...items) => h('div', {class: 'links'}, items);
+function passwordField(f) {
+  const input = h('input', {name: f.name, type: 'password', autocomplete: f.name === 'password' ? 'current-password' : 'new-password'});
+  if (f.required) input.required = true;
+  const toggle = h('button', {class: 'lnk show', type: 'button', onclick: () => { const on = input.type === 'password'; input.type = on ? 'text' : 'password'; toggle.textContent = on ? 'Hide' : 'Show'; }}, 'Show');
+  return h('label', {}, f.label, h('span', {class: 'pw'}, input, toggle));
+}
+/** A form for a page: the page already has its heading, so the card holds only the fields and one button. */
+function authForm(fields, button, submit, extra) {
+  const b = h('button', {class: 'btn wide', type: 'submit'}, button);
+  const f = h('form', {class: 'card', novalidate: ''}, h('div', {class: 'grid one'}, fields.map(x => x.password ? passwordField(x) : field(x))), extra || null, h('div', {class: 'row'}, b));
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const bad = [...f.elements].find(el => el.name && el.willValidate && !el.checkValidity());
+    if (bad) { bad.reportValidity(); return; }
+    b.disabled = true;
+    await attempt(() => submit(Object.fromEntries(new FormData(f))));
+    b.disabled = false;
+  });
+  return f;
+}
+const authPage = (title, sub, ...body) => [h('h2', {}, title), sub ? h('p', {class: 'sub'}, sub) : null, AUTH.note ? h('div', {class: 'note'}, AUTH.note) : null, ...body];
+const PAGES = {
+  signin() {
+    const forgot = h('div', {class: 'forgot'}, lnk('Forgot password?', 'forgot'));
+    const f = authForm([{name: 'email', label: 'Email or username', required: true, value: AUTH.email}, {name: 'password', label: 'Password', password: true, required: true}], 'Sign in', async v => {
+      AUTH.email = v.email.trim();
+      try { adopt(await api('auth', 'POST', '/api/v1/auth/login', {email: AUTH.email, password: v.password})); AUTH.start(); }
+      catch (e) {
+        if (e.status === 428 && e.body?.methods) { AUTH.second = {v: {email: AUTH.email, password: v.password}, step: e.body}; return authGo('verify'); }
+        if (e.status === 403 && e.body?.code === 'ACTIVATION_REQUIRED') { AUTH.sentTo = String(e.body.email || AUTH.email); return authGo('sent', 'Your account is not activated yet. We just sent you a new link.'); }
+        throw e;
+      }
+    }, forgot);
+    return authPage('Welcome back', 'Sign in to continue to Brightforth.', f,
+      window.PublicKeyCredential ? h('div', {class: 'row center'}, btn('Sign in with a passkey', () => passkeySignIn(AUTH.start), 'alt')) : null,
+      socialButtons('or continue with'),
+      links(h('span', {class: 'muted'}, 'New here?'), lnk('Create an account', 'signup')),
+      links(lnk("Didn't get your activation link?", 'resend')));
+  },
+  signup() {
+    const f = authForm([{name: 'email', label: 'Email', required: true, value: AUTH.email}, {name: 'password', label: 'Password (10+ characters)', password: true, required: true}, {name: 'confirm', label: 'Confirm password', password: true, required: true}], 'Continue', async v => {
+      if (!v.email.includes('@')) throw new Error('Enter a valid email');
+      if (v.password.length < 10) throw new Error('The password needs at least 10 characters');
+      if (v.password !== v.confirm) throw new Error('The passwords do not match');
+      AUTH.email = v.email.trim(); AUTH.password = v.password;
+      authGo('signup/details');
+    });
+    return authPage('Create your account', 'Step 1 of 2. Your sign in details. We will create your username from your name.', f,
+      socialButtons('or sign up with'),
+      links(h('span', {class: 'muted'}, 'Already have an account?'), lnk('Sign in', 'signin')));
+  },
+  'signup/details'() {
+    if (!AUTH.email || !AUTH.password) { location.hash = '#/signup'; return null; }
+    const f = authForm(signupFields(), 'Create account', async v => {
+      const r = await api('auth', 'POST', '/api/v1/auth/register', {email: AUTH.email, password: AUTH.password, ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== ''))});
+      if (r && r.token) { adopt(r); return AUTH.start(); }
+      AUTH.sentTo = AUTH.email; AUTH.password = '';
+      authGo('sent');
+    });
+    f.querySelector('.grid').className = 'grid two';
+    return authPage('Tell us about you', 'Step 2 of 2. We need this to keep money and accounts safe.', f, links(lnk('Back', 'signup')));
+  },
+  sent() {
+    const to = AUTH.sentTo || AUTH.email;
+    return authPage('Check your email', `We sent an activation link to ${to || 'your email'}. Open it to activate your account, then come back and sign in. If you cannot see it, look in your spam folder.`,
+      h('div', {class: 'row center'}, h('a', {class: 'btn', href: '#/signin'}, 'Go to sign in')),
+      links(lnkBtn('Send the link again', async () => { const r = await api('auth', 'POST', '/api/v1/auth/activation/resend', {email: to}); AUTH.note = r.message || 'Check your email.'; authRender(); }),
+        lnk('Use a different email', 'signup')));
+  },
+  forgot() {
+    const channel = h('div', {class: 'seg', role: 'group'}, [[false, 'By email'], [true, 'By SMS']].map(([sms, label]) =>
+      h('button', {type: 'button', class: AUTH.sms === sms ? 'on' : '', onclick: ev => { AUTH.sms = sms; [...channel.children].forEach(c => c.classList.toggle('on', c === ev.currentTarget)); }}, label)));
+    const f = authForm([{name: 'email', label: 'Email, username or phone', required: true, value: AUTH.email}], 'Send code', async v => {
+      AUTH.email = v.email.trim();
+      await api('auth', 'POST', '/api/v1/auth/password/forgot', {email: AUTH.email, channel: AUTH.sms ? 'SMS' : 'EMAIL'});
+      authGo('reset', 'If that account exists, a 6 digit code is on its way. It works for 15 minutes.');
+    }, h('div', {class: 'chan'}, channel, h('p', {class: 'muted'}, 'SMS works if your phone number is verified. Otherwise the code goes to your email.')));
+    return authPage('Forgot your password?', 'Enter your email, username or phone number and we will send you a code.', f, links(lnk('Back to sign in', 'signin')));
+  },
+  reset() {
+    const fields = [...(AUTH.email ? [] : [{name: 'email', label: 'Email, username or phone', required: true}]),
+      {name: 'code', label: 'Code', required: true, hint: '6 digits'}, {name: 'newPassword', label: 'New password (10+ characters)', password: true, required: true}];
+    const f = authForm(fields, 'Change password', async v => {
+      if (!/^\d{6}$/.test(v.code.trim())) throw new Error('Enter the 6 digit code');
+      if (v.newPassword.length < 10) throw new Error('The password needs at least 10 characters');
+      await api('auth', 'POST', '/api/v1/auth/password/reset', {email: (v.email || AUTH.email).trim(), code: v.code.trim(), newPassword: v.newPassword});
+      authGo('signin', 'Password changed. Sign in with your new password.');
+    });
+    return authPage('Set a new password', AUTH.email ? `For ${AUTH.email}.` : '', f, links(lnk('Send the code again', 'forgot'), lnk('Back to sign in', 'signin')));
+  },
+  resend() {
+    const f = authForm([{name: 'email', label: 'Email or username', required: true, value: AUTH.email}], AUTH.note ? 'Send it again' : 'Send the link', async v => {
+      AUTH.email = v.email.trim();
+      const r = await api('auth', 'POST', '/api/v1/auth/activation/resend', {email: AUTH.email});
+      AUTH.note = r.message || 'Check your email.'; authRender();
+    });
+    return authPage('Resend your activation link', 'We will send a new link to the email on your account.', f, links(lnk('Back to sign in', 'signin')));
+  },
+  verify() {
+    if (!AUTH.second) { location.hash = '#/signin'; return null; }
+    const box = h('div', {});
+    secondStep(AUTH.second.v, AUTH.second.step, AUTH.start, box);
+    return authPage('Confirm it is you', 'Your account asks for one more step before it signs you in.', box, links(lnk('Back to sign in', 'signin')));
+  }
+};
+function authRender() {
+  if (!document.body.classList.contains('signedout')) return;
+  const route = location.hash.replace(/^#\//, '');
+  const name = PAGES[route] ? route : 'signin';
+  const out = PAGES[name]();
+  if (!out) return;
+  document.getElementById('nav').replaceChildren();
+  const main = document.getElementById('main');
+  main.classList.toggle('wide', name === 'signup/details');
+  main.replaceChildren(...out.filter(Boolean));
+  window.scrollTo(0, 0);
+  const first = document.querySelector('#main input:not([type=hidden])');
+  if (first && !first.value) first.focus();
+}
+let authWired = false;
+function loginScreen(start) {
+  AUTH.start = () => { window.history.replaceState(null, '', location.pathname + location.search); start(); };
+  providerList().then(p => { AUTH.providers = p; });
+  if (!authWired) { authWired = true; window.addEventListener('hashchange', () => { if (!AUTH.keep) AUTH.note = ''; AUTH.keep = false; authRender(); }); }
+  authRender();
 }
 
 /* Emoji for typing and reacting: a grid to pick from, and a box that takes any emoji typed or pasted from the system picker. */
@@ -481,33 +614,6 @@ function watchPrompts() {
       document.body.append(open);
     } catch {}
   }, 4000);
-}
-/** Sign up with an email and password. Social sign up is in the buttons above; both end in the same account. */
-const createAccount = start => form('Create an account',
-  [...signupFields(), {name: 'email', label: 'Email', type: 'email', required: true}, {name: 'password', label: 'Password (10+ characters)', type: 'password', required: true}],
-  'Register', async v => {
-    const r = await api('auth', 'POST', '/api/v1/auth/register', Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '')));
-    adopt(r);
-    if (r.user?.activationRequired) toast('Check your email for the activation link');
-    start();
-  });
-function loginScreen(start) {
-  document.getElementById('nav').replaceChildren();
-  const box = h('div', {},
-    form('Account', [{name: 'email', label: 'Email or username'}, {name: 'password', label: 'Password', type: 'password'}], 'Sign in', async v => {
-      try { adopt(await api('auth', 'POST', '/api/v1/auth/login', v)); start(); }
-      catch (e) { if (e.status === 428 && e.body?.methods) secondStep(v, e.body, start, box); else throw e; }
-    }));
-  document.getElementById('main').replaceChildren(
-    h('h2', {}, 'Sign in'), h('p', {class: 'sub'}, 'Use your Brightforth account. Accounts are created by the auth service on port 9101.'),
-    box,
-    socialButtons(),
-    h('div', {class: 'row'}, btn('Resend activation link', async () => {
-      const email = await askOne('Resend activation link', 'Email or username', {ok: 'Send the link'});
-      if (email) toast((await api('auth', 'POST', '/api/v1/auth/activation/resend', {email})).message);
-    }, 'alt')),
-    h('div', {class: 'row'}, btn('Sign in with a passkey', () => passkeySignIn(start), 'alt')),
-    ...(window.signedOutExtras ? window.signedOutExtras(start) : [createAccount(start)]), socialButtons('Or sign up with'));
 }
 async function boot(service, tabs) {
   TABS = [...tabs.filter(t => !t.admin && !t.dev), ...tabs.filter(t => t.admin && !t.dev), ...tabs.filter(t => t.dev)];
