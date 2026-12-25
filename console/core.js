@@ -5,13 +5,59 @@ const url = (svc, path) => `${location.protocol}//${host}:${PORTS[svc]}${path}`;
 // Behind a service the page lives under /console. Served on its own (python3 -m http.server) it is at the root, on the service port plus 100.
 const SERVED_BY_SERVICE = location.pathname.startsWith('/console');
 const consoleUrl = svc => SERVED_BY_SERVICE ? url(svc, '/console/') : `${location.protocol}//${host}:${PORTS[svc] + 100}/`;
-const store = {
-  get token() { try { return sessionStorage.getItem('bf.token'); } catch { return this._t || null; } },
-  set token(v) { this._t = v; try { v ? sessionStorage.setItem('bf.token', v) : sessionStorage.removeItem('bf.token'); } catch {} },
-  get refresh() { try { return sessionStorage.getItem('bf.refresh'); } catch { return this._r || null; } },
-  set refresh(v) { this._r = v; try { v ? sessionStorage.setItem('bf.refresh', v) : sessionStorage.removeItem('bf.refresh'); } catch {} },
-  user: null,
-};
+/** One sign-in for every console. Each console is on its own port, so the browser keeps its session storage apart, but
+ *  cookies are shared by every port on the same host. The cookie is the source of truth; session storage is only the
+ *  fallback when cookies are switched off. */
+const store = (() => {
+  const secure = location.protocol === 'https:' ? '; Secure' : '';
+  const read = name => {
+    for (const part of document.cookie ? document.cookie.split('; ') : []) {
+      const i = part.indexOf('=');
+      if (part.slice(0, i) === name) { try { return decodeURIComponent(part.slice(i + 1)); } catch { return null; } }
+    }
+    return null;
+  };
+  const write = (name, v) => {
+    document.cookie = v
+      ? `${name}=${encodeURIComponent(v)}; Path=/; SameSite=Strict${secure}`
+      : `${name}=; Path=/; Max-Age=0; SameSite=Strict${secure}`;
+  };
+  const keep = {};
+  // With cookies on, the cookie alone decides, so signing out in one console signs out of all of them.
+  const cookiesOn = (() => { try { document.cookie = 'bf_probe=1; Path=/; SameSite=Strict'; return document.cookie.includes('bf_probe=1'); } catch { return false; } })();
+  const field = (cookie, key) => ({
+    get() {
+      if (cookiesOn) return read(cookie);
+      try { return sessionStorage.getItem(key) || keep[key] || null; } catch { return keep[key] || null; }
+    },
+    set(v) {
+      if (cookiesOn) { write(cookie, v); return; }
+      keep[key] = v || null;
+      try { v ? sessionStorage.setItem(key, v) : sessionStorage.removeItem(key); } catch {}
+    },
+  });
+  const t = field('bf_token', 'bf.token'), r = field('bf_refresh', 'bf.refresh');
+  return {
+    get token() { return t.get(); }, set token(v) { t.set(v); },
+    get refresh() { return r.get(); }, set refresh(v) { r.set(v); },
+    user: null,
+  };
+})();
+/** Whose token this is, read from its payload, so a console can tell when the person signed in as someone else elsewhere. */
+function tokenOwner(t) {
+  try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || null; } catch { return null; }
+}
+/** When the person signs in, signs out or changes account in another console, this one follows as soon as they come back to it. */
+function followSharedSignIn() {
+  const mine = store.token ? tokenOwner(store.token) : null;
+  const check = () => {
+    if (document.hidden) return;
+    const now = store.token ? tokenOwner(store.token) : null;
+    if (now !== mine) location.reload();
+  };
+  document.addEventListener('visibilitychange', check);
+  window.addEventListener('focus', check);
+}
 function adopt(r) { store.token = r.token; store.refresh = r.refreshToken; store.user = r.user; }
 let refreshing = null;
 async function freshToken() {
@@ -545,19 +591,19 @@ async function uploadPicture(file) {
   const r = await api('social', 'POST', '/api/v1/media', fd);
   return '/api/v1/media/' + r.id;
 }
-async function profilePage() {
+async function profilePage(opts) {
+  const o = opts && typeof opts === 'object' && !opts.nodeType ? opts : {};
   const me = store.user = await api('auth', 'GET', '/api/v1/auth/me');
-  let social = null, posts = [], stars = [], note = '';
+  let social = null, stars = [], note = '';
   try {
     social = await api('social', 'GET', `/api/v1/profiles/${me.id}`);
-    posts = await api('social', 'GET', `/api/v1/users/${me.id}/posts?page=0`);
     try { stars = (await api('social', 'GET', `/api/v1/reviews/${me.id}`)).map(x => Number(x.stars) || 0); } catch { stars = []; }
   } catch (e) {
     note = 'The social service did not answer, so the picture, headline and posts are not shown. ' + e.message;
   }
   const p = social?.profile || {};
   const saveProfile = changes => api('social', 'PUT', '/api/v1/profiles/me', {headline: p.headline || '', bio: p.bio || '', location: p.location || '', avatarUrl: p.avatarUrl || '', skills: p.skills || [], ...changes});
-  const done = msg => { toast(msg); refresh(); };
+  const done = msg => { toast(msg); (o.onDone || refresh)(); };
 
   const changePicture = async () => {
     const path = await uploadPicture(await pickFile('image/*'));
@@ -626,21 +672,15 @@ async function profilePage() {
 
   const tabsBar = h('div', {class: 'pilltabs', role: 'tablist'});
   const body = h('div', {});
-  const go = title => { const i = visibleTabs().findIndex(t => t.title === title); if (i >= 0) show(i); };
+  const go = title => { const i = visibleTabs().findIndex(t => t.title === title); if (i >= 0) { if (o.leave) o.leave(); show(i); } };
   const have = title => visibleTabs().some(t => t.title === title);
   const draw = () => {
     tabsBar.replaceChildren(...[['posts', 'Posts'], ['about', 'About'], ['settings', 'Settings']].map(([k, t]) =>
       h('button', {type: 'button', role: 'tab', class: PROFILE_TAB.value === k ? 'on' : '', onclick: () => { PROFILE_TAB.value = k; draw(); }}, t)));
     const section = (title, pairs) => h('div', {class: 'card'}, h('h3', {}, title), facts(pairs.map(([k, v]) => [k, v || 'Not added yet'])));
     if (PROFILE_TAB.value === 'posts') {
-      body.replaceChildren(posts.length ? h('div', {class: 'pgrid'}, posts.map(x => {
-        const tile = h('button', {class: 'ptile', type: 'button', onclick: () => attempt(() => dialog(x.kind || 'Post', {text: stamp(x.createdAt), ok: 'Close', cancel: null,
-          extra: h('div', {}, h('p', {class: 'text'}, x.text || ''), h('p', {class: 'muted'}, `${x.likes ?? 0} likes, ${x.comments ?? 0} comments`))}))});
-        const first = (x.media || [])[0];
-        if (first) { const img = h('img', {src: url('social', '/api/v1/media/' + first), alt: ''}); img.addEventListener('error', () => img.remove()); tile.append(img); }
-        tile.append(h('span', {class: 'cap'}, x.text || ''));
-        return tile;
-      })) : empty('Your posts will show here. Share what you are working on from the Feed.'));
+      body.replaceChildren(h('div', {class: 'muted'}, 'Loading'));
+      feedPage({authorId: me.id}).then(nodes => { if (PROFILE_TAB.value === 'posts') body.replaceChildren(...nodes); }).catch(e => body.replaceChildren(empty(e.message)));
     } else if (PROFILE_TAB.value === 'about') {
       body.replaceChildren(
         section('Personal details', [['First name', me.firstName], ['Middle name', me.middleName], ['Last name', me.lastName], ['Date of birth', me.dateOfBirth]]),
@@ -659,6 +699,735 @@ async function profilePage() {
   };
   draw();
   return [note ? h('div', {class: 'card muted'}, note) : null, header, tabsBar, body].filter(Boolean);
+}
+
+/* What staff can do to an account, as one list of menu items. The Users screen and a person's profile sheet both use it. */
+const USER_ROLES = ['USER', 'SPONSOR', 'MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN'];
+const USER_STATUSES = ['ACTIVE', 'DEACTIVATED', 'SUSPENDED', 'BANNED', 'ARCHIVED'];
+const adminSend = (method, path, body) => api('auth', method, '/api/v1/admin/users' + path, body);
+async function userEdit(u) {
+  const keys = [['firstName', 'First name'], ['middleName', 'Middle name'], ['lastName', 'Last name'], ['email', 'Email'], ['phone', 'Phone'], ['country', 'Country code'],
+    ['address1', 'Address line 1'], ['address2', 'Address line 2'], ['city', 'City'], ['region', 'Region'], ['postalCode', 'Postal code'], ['dateOfBirth', 'Date of birth, like 1998-07-24']];
+  const v = await dialog('Edit ' + u.name, {text: 'Change what is needed. Empty fields stay as they are.', ok: 'Save',
+    extra: h('div', {class: 'grid2'}, keys.map(([name, label]) => field({name, label, value: u[name] ?? ''})))});
+  if (!v) return false;
+  const body = {};
+  for (const [k] of keys) {
+    const x = (v[k] || '').trim();
+    if (x && x !== (u[k] ?? '')) body[k] = k === 'country' ? x.toUpperCase() : x;
+  }
+  if (!Object.keys(body).length) { toast('Nothing changed'); return false; }
+  await adminSend('PUT', '/' + u.id, body);
+}
+async function userPick(u, title, label, options, current, path, key) {
+  const v = await dialog(title, {fields: [{name: 'choice', label, options, value: current}], ok: 'Save'});
+  if (!v || v.choice === current) return false;
+  await adminSend('PUT', '/' + u.id + path, {[key]: v.choice});
+}
+async function userSetStatus(u, status, label) {
+  const body = {status};
+  if (status !== 'ACTIVE') {
+    const fields = [{name: 'reason', label: 'Reason, shown to the user'}];
+    if (status === 'SUSPENDED') fields.push({name: 'days', label: 'Days (empty means until you lift it)', type: 'number'});
+    const v = await dialog(label + ' ' + u.name, {fields, ok: label});
+    if (!v) return false;
+    body.reason = v.reason.trim();
+    if (status === 'SUSPENDED' && v.days) body.days = parseInt(v.days, 10);
+  }
+  await adminSend('PUT', '/' + u.id + '/status', body);
+}
+async function userNewPassword(u) {
+  const v = await dialog('New password for ' + u.name, {text: 'At least 10 characters. Tell them through a safe channel, or send a reset code instead.', fields: [{name: 'password', label: 'New password', type: 'password'}], ok: 'Set password'});
+  if (!v) return false;
+  await adminSend('PUT', '/' + u.id + '/password', {password: v.password});
+}
+
+const userActions = (u, after, {view = true} = {}) => {
+  // Runs an action. It returns false when the person closed the dialog without going on.
+  const run = fn => async () => { if (await fn() === false) return; toast('Done'); await after(); };
+  return [
+  view ? {text: 'View details', fn: () => openProfile(u.id, {admin: true})} : null,
+  {text: 'Edit details', fn: run(() => userEdit(u))},
+  {text: 'Change role', fn: run(() => userPick(u, 'Role for ' + u.name, 'Role', USER_ROLES, u.role, '/role', 'role'))},
+  '-',
+  ...(u.status === 'ACTIVE' ? [['Suspend', 'SUSPENDED'], ['Ban', 'BANNED'], ['Deactivate', 'DEACTIVATED'], ['Archive', 'ARCHIVED']].map(([t, s]) => ({text: t, fn: run(() => userSetStatus(u, s, t))}))
+    : [{text: 'Activate', fn: run(() => userSetStatus(u, 'ACTIVE', 'Activate'))}]),
+  '-',
+  {text: 'Set identity status', fn: run(() => userPick(u, 'Identity status', 'Identity status', ['NONE', 'PENDING', 'VERIFIED', 'REJECTED'], u.kycStatus, '/verification', 'kycStatus'))},
+  {text: 'Set sponsor status', fn: run(() => userPick(u, 'Sponsor status', 'Sponsor status', ['NONE', 'PENDING', 'APPROVED', 'REJECTED'], u.sponsorStatus, '/verification', 'sponsorStatus'))},
+  '-',
+  {text: 'Set a new password', fn: run(() => userNewPassword(u))},
+  {text: 'Send a reset code', fn: run(() => adminSend('POST', '/' + u.id + '/password-reset', {}))},
+  {text: 'Sign out everywhere', fn: run(() => adminSend('POST', '/' + u.id + '/logout', {}))},
+  {text: 'Reset two-factor', fn: run(async () => { if (!await sure('Turn off two-factor', `Turn off two-factor for ${u.name}? They can set it up again.`, 'Turn off')) return false; await adminSend('DELETE', '/' + u.id + '/2fa'); })},
+  {text: 'Set code channel', fn: run(() => userPick(u, 'Send their codes by', 'Channel', ['EMAIL', 'SMS'], '', '/otp-channel', 'channel'))},
+  '-',
+  {text: 'Delete', danger: true, fn: run(async () => { if (!await sure('Delete ' + u.name, 'Delete this account for good? Their wallet and campaigns are not moved. Ban or archive is usually safer.', 'Delete for good')) return false; await adminSend('DELETE', '/' + u.id); })},
+].filter(x => x !== null);
+};
+
+/* Posts as the app shows them: cards with reactions, comments and replies, shares and quotes, saved posts, pictures and video, and the patterned backgrounds
+ * for posts that are only words. The Feed, the profile sheet and the saved list all use these. */
+
+const REACTIONS = [['LIKE', 'Like', '#2F6FDE'], ['LOVE', 'Love', '#D64562'], ['CELEBRATE', 'Celebrate', '#D98A1F'],
+  ['SUPPORT', 'Support', '#7A55C7'], ['INSIGHT', 'Insightful', '#2E9D7A'], ['LAUGH', 'Funny', '#D9A21F']];
+const reactionName = t => (REACTIONS.find(r => r[0] === t) || [t, t])[1];
+const reactionColor = t => (REACTIONS.find(r => r[0] === t) || [0, 0, '#2F6FDE'])[2];
+
+/** The same fourteen looks as the app: two colours, a fine pattern over them, and the colour of the words. */
+const POST_BACKGROUNDS = [
+  {id: 'midnight-grid', label: 'Midnight grid', from: '#111A2E', to: '#1C2B4A', pattern: 'grid', mark: '#FFFFFF', text: '#F4F6FB', alpha: 0.12},
+  {id: 'dusk-dots', label: 'Dusk dots', from: '#3B2A5C', to: '#6A4C93', pattern: 'dots', mark: '#FFFFFF', text: '#FFFFFF', alpha: 0.18},
+  {id: 'ocean-waves', label: 'Ocean waves', from: '#0B3C5D', to: '#1C7C9C', pattern: 'waves', mark: '#FFFFFF', text: '#FFFFFF', alpha: 0.12},
+  {id: 'forest-hex', label: 'Forest hex', from: '#123524', to: '#2F6B4A', pattern: 'hex', mark: '#FFFFFF', text: '#F2F8F4', alpha: 0.12},
+  {id: 'ember-stripes', label: 'Ember stripes', from: '#7A2E1D', to: '#B5502F', pattern: 'stripes', mark: '#FFFFFF', text: '#FFFFFF', alpha: 0.10},
+  {id: 'rose-rings', label: 'Rose rings', from: '#7D2E4C', to: '#B4506F', pattern: 'rings', mark: '#FFFFFF', text: '#FFFFFF', alpha: 0.12},
+  {id: 'gold-chevrons', label: 'Gold chevrons', from: '#6B4E16', to: '#A9822B', pattern: 'chevrons', mark: '#FFFFFF', text: '#FFFFFF', alpha: 0.14},
+  {id: 'slate-blueprint', label: 'Slate blueprint', from: '#263847', to: '#3B5568', pattern: 'blueprint', mark: '#FFFFFF', text: '#F1F5F8', alpha: 0.12},
+  {id: 'sunrise-rays', label: 'Sunrise rays', from: '#E08A3C', to: '#F2C14E', pattern: 'rays', mark: '#FFFFFF', text: '#2A1A08', alpha: 0.22},
+  {id: 'mint-scales', label: 'Mint scales', from: '#CFEBDD', to: '#A5D8C0', pattern: 'scales', mark: '#1F5E46', text: '#0F3325', alpha: 0.20},
+  {id: 'plum-triangles', label: 'Plum triangles', from: '#E6D9F0', to: '#CDB6E3', pattern: 'triangles', mark: '#4A2A6B', text: '#2A1640', alpha: 0.12},
+  {id: 'sand-contours', label: 'Sand contours', from: '#F1E6D2', to: '#E2CFAE', pattern: 'contours', mark: '#7A5A2B', text: '#3A2A10', alpha: 0.28},
+  {id: 'paper-lines', label: 'Paper lines', from: '#FAF7F0', to: '#F1ECDF', pattern: 'lines', mark: '#3B5C8A', text: '#1E2430', alpha: 0.22},
+  {id: 'cream-dots', label: 'Cream dots', from: '#FFF4E0', to: '#FBE3B6', pattern: 'dots', mark: '#B5502F', text: '#3A1F10', alpha: 0.22},
+];
+const backgroundFor = id => POST_BACKGROUNDS.find(b => b.id === id) || null;
+const MOST_ON_BACKGROUND = 300;
+const backgroundTextSize = text => { const n = [...String(text || '')].length; return n <= 40 ? 30 : n <= 90 ? 25 : n <= 160 ? 21 : 18; };
+
+/** The pattern of a background drawn as an SVG, the way the app paints it, on a 640 by 360 sheet that scales to fit. */
+function backgroundSvg(b) {
+  const W = 640, H = 360, f = n => Math.round(n * 10) / 10;
+  const line = w => `fill="none" stroke="${b.mark}" stroke-opacity="${b.alpha}" stroke-width="${w}" stroke-linejoin="round"`;
+  const fill = `fill="${b.mark}" fill-opacity="${b.alpha}"`;
+  const grid = (step, w) => { let d = ''; for (let x = 0; x <= W; x += step) d += `M${x} 0V${H}`; for (let y = 0; y <= H; y += step) d += `M0 ${y}H${W}`; return `<path d="${d}" ${line(w)}/>`; };
+  let s = '';
+  switch (b.pattern) {
+    case 'grid': s = grid(28, 1.1); break;
+    case 'blueprint': s = grid(14, 0.7) + grid(70, 1.3) + `<circle cx="${W * 0.86}" cy="${H * 0.2}" r="46" ${line(1.1)}/><circle cx="${W * 0.86}" cy="${H * 0.2}" r="22" ${line(1.1)}/>`; break;
+    case 'dots': {
+      const step = b.id === 'cream-dots' ? 26 : 20, r = b.id === 'cream-dots' ? 3.2 : 1.8;
+      let row = 0;
+      for (let y = step / 2; y < H + step; y += step) { for (let x = row % 2 ? step / 2 : 0; x < W + step; x += step) s += `<circle cx="${x}" cy="${y}" r="${r}" ${fill}/>`; row++; }
+      break;
+    }
+    case 'waves': {
+      for (let y = 16; y < H + 24; y += 22) {
+        let d = `M0 ${y}`;
+        for (let x = 0; x <= W; x += 4) d += `L${x} ${f(y + Math.sin(x / 38 + y / 30) * 7)}`;
+        s += `<path d="${d}" ${line(1.1)}/>`;
+      }
+      break;
+    }
+    case 'hex': {
+      const r = 22, w = r * Math.sqrt(3);
+      let row = 0, d = '';
+      for (let y = 0; y < H + r * 2; y += r * 1.5) {
+        for (let x = (row % 2 ? w / 2 : 0) - w; x < W + w; x += w) {
+          for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; d += `${i ? 'L' : 'M'}${f(x + r * Math.cos(a))} ${f(y + r * Math.sin(a))}`; }
+          d += 'Z';
+        }
+        row++;
+      }
+      s = `<path d="${d}" ${line(1.1)}/>`;
+      break;
+    }
+    case 'stripes': { let d = ''; for (let k = -H; k < W + H; k += 16) d += `M${k} ${H}L${k + H} 0`; s = `<path d="${d}" ${line(5)}/>`; break; }
+    case 'rings': { for (let r = 26; r < W + H; r += 26) s += `<circle cx="${W * 0.9}" cy="${H * 1.05}" r="${r}" ${line(1.1)}/>`; break; }
+    case 'chevrons': {
+      const hh = 18;
+      let d = '';
+      for (let y = 0; y < H + hh * 2; y += hh * 1.6) {
+        d += `M${-hh} ${y}`;
+        let up = false;
+        for (let x = -hh; x < W + hh * 2; x += hh * 1.6) { d += `L${f(x + hh * 0.8)} ${up ? y : y + hh}`; up = !up; }
+      }
+      s = `<path d="${d}" ${line(2)}/>`;
+      break;
+    }
+    case 'rays': {
+      const cx = W / 2, cy = H * 1.15, reach = W + H;
+      for (let i = 0; i < 28; i += 2) {
+        const a = Math.PI + (i / 27) * Math.PI;
+        s += `<path d="M${cx} ${cy}L${f(cx + reach * Math.cos(a - 0.03))} ${f(cy + reach * Math.sin(a - 0.03))}L${f(cx + reach * Math.cos(a + 0.03))} ${f(cy + reach * Math.sin(a + 0.03))}Z" ${fill}/>`;
+      }
+      break;
+    }
+    case 'scales': {
+      const r = 20;
+      let row = 0, d = '';
+      for (let y = 0; y < H + r * 2; y += r * 0.9) { for (let x = (row % 2 ? r : 0) - r * 2; x < W + r * 2; x += r * 2) d += `M${x + r} ${y}A${r} ${r} 0 0 1 ${x - r} ${y}`; row++; }
+      s = `<path d="${d}" ${line(1.1)}/>`;
+      break;
+    }
+    case 'triangles': {
+      const sz = 44, hgt = sz * Math.sqrt(3) / 2;
+      let row = 0, d = '', dark = '';
+      for (let y = 0; y < H + hgt; y += hgt) {
+        for (let x = -sz; x < W + sz; x += sz) {
+          const o = row % 2 ? sz / 2 : 0, t = `M${f(x + o)} ${f(y + hgt)}L${f(x + o + sz / 2)} ${f(y)}L${f(x + o + sz)} ${f(y + hgt)}Z`;
+          d += t;
+          if ((Math.floor(x / sz) + row) % 3 === 0) dark += t;
+        }
+        row++;
+      }
+      s = `<path d="${d}" ${line(1.1)}/><path d="${dark}" ${fill}/>`;
+      break;
+    }
+    case 'contours': {
+      for (let k = 1; k < 16; k++) {
+        let d = '';
+        for (let i = 0; i <= 120; i++) {
+          const a = i / 120 * Math.PI * 2, wob = 1 + 0.12 * Math.sin(a * 3 + k * 0.5) + 0.06 * Math.sin(a * 5 - k);
+          d += `${i ? 'L' : 'M'}${f(W * 0.78 + Math.cos(a) * k * 22 * wob * 1.3)} ${f(H * 0.3 + Math.sin(a) * k * 22 * wob)}`;
+        }
+        s += `<path d="${d}Z" ${line(1.1)}/>`;
+      }
+      break;
+    }
+    case 'lines': {
+      let d = '';
+      for (let y = 38; y < H; y += 30) d += `M0 ${y}H${W}`;
+      s = `<path d="${d}" ${line(1.1)}/><path d="M44 0V${H}" fill="none" stroke="#C0392B" stroke-opacity="0.28" stroke-width="1.2"/>`;
+      break;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
+    + `<stop offset="0" stop-color="${b.from}"/><stop offset="1" stop-color="${b.to}"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#g)"/>${s}</svg>`;
+}
+const backgroundCss = b => `background:url("data:image/svg+xml,${encodeURIComponent(backgroundSvg(b))}") center/cover no-repeat,${b.from};color:${b.text}`;
+/** The words of a post set on a background, larger the shorter they are. */
+function backgroundBox(b, text, min = 240) {
+  return h('div', {class: 'bgpost', style: backgroundCss(b) + `;min-height:${min}px`}, h('div', {style: `font-size:${backgroundTextSize(text)}px`}, text));
+}
+
+/** A window that stays open over the console, with a close button; it is the shape the profile, a post and the composer share. */
+function openSheet(title, {wide = true, onClose = null} = {}) {
+  const body = h('div', {class: 'sbody'});
+  const ctl = {body, close() { document.removeEventListener('keydown', onKey); m.remove(); if (onClose) onClose(); }};
+  const m = h('div', {class: 'modal', onclick: ev => { if (ev.target === m) ctl.close(); }},
+    h('div', {class: 'sheet' + (wide ? ' wide' : '')},
+      h('div', {class: 'shead'}, h('h3', {}, title), h('button', {class: 'btn alt tiny', type: 'button', onclick: () => ctl.close()}, 'Close')), body));
+  function onKey(e) { if (e.key === 'Escape' && [...document.querySelectorAll('.modal')].pop() === m) ctl.close(); }
+  document.addEventListener('keydown', onKey);
+  document.body.append(m);
+  return ctl;
+}
+
+function timeAgo(t) {
+  const s = (Date.now() - new Date(t).getTime()) / 1000;
+  if (!(s >= 0)) return '';
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+  if (s < 604800) return Math.floor(s / 86400) + ' d ago';
+  return new Date(t).toLocaleDateString();
+}
+/** Replaces what is inside an element, leaving out anything that is null. */
+const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter(k => k != null && k !== false));
+const mediaSrc = id => url('social', '/api/v1/media/' + id);
+
+async function reportThis(type, id) {
+  const v = await dialog('Report', {text: 'The moderators will look at it.', ok: 'Send report', fields: [{name: 'reason', label: 'What is wrong with it?', type: 'textarea'}]});
+  if (!v || !v.reason.trim()) return;
+  await api('social', 'POST', '/api/v1/reports', {targetType: type, targetId: String(id), reason: v.reason.trim()});
+  toast('Thank you. The moderators will look at it.');
+}
+
+/** Uploads one picture or video for a post or comment. */
+async function uploadMedia(file) {
+  const big = file.type.startsWith('video/') ? 60 : 5;
+  if (file.size > big * 1024 * 1024) throw new Error(`That ${big === 60 ? 'video' : 'picture'} is bigger than ${big} MB`);
+  const fd = new FormData();
+  fd.append('file', file);
+  const r = await api('social', 'POST', '/api/v1/media', fd);
+  return {id: r.id, type: r.type || file.type};
+}
+const kindOfType = t => String(t || '').startsWith('video/') ? 'video' : t === 'image/gif' ? 'gif' : 'image';
+
+function mediaGrid(items) {
+  if (!items.length) return null;
+  return h('div', {class: 'pmedia n' + Math.min(items.length, 4)}, items.map(a => {
+    const kind = a.kind || kindOfType(a.type);
+    if (kind === 'video') return h('video', {src: mediaSrc(a.id), controls: true, preload: 'metadata'});
+    const img = h('img', {src: mediaSrc(a.id), alt: '', loading: 'lazy'});
+    img.addEventListener('click', () => window.open(mediaSrc(a.id), '_blank', 'noopener'));
+    return kind === 'gif' ? h('span', {class: 'gifwrap'}, img, h('span', {class: 'gifmark'}, 'GIF')) : img;
+  }));
+}
+
+/** What a post says: its words, on a background if it has one, then its pictures or video. */
+function postBody(p, {detail = false} = {}) {
+  const bg = backgroundFor(p.background);
+  const kids = [];
+  if (bg) kids.push(backgroundBox(bg, p.text || ''));
+  else if (p.text) {
+    const t = h('p', {class: 'text ptext'}, p.text);
+    if (!detail && p.text.length > 320) {
+      t.classList.add('clamp');
+      kids.push(t, h('button', {class: 'link', type: 'button', onclick: ev => { t.classList.remove('clamp'); ev.target.remove(); }}, 'See more'));
+    } else kids.push(t);
+  }
+  const m = mediaGrid(p.attachments || (p.media || []).map(id => ({id, type: 'image/jpeg'})));
+  if (m) kids.push(m);
+  return kids;
+}
+
+/** One post as the feed, a profile and the saved list show it. A plain repost shows the post it shares, with the one who reposted named above it. */
+function postCard(post, {onRemoved = () => {}, onPosted = () => {}, detail = false} = {}) {
+  const root = h('div', {class: 'card post'});
+  const isRepost = () => post.kind === 'REPOST';
+  const shown = () => isRepost() ? (post.original || (post.original = {deleted: true})) : post;
+  const me = () => store.user.id;
+  const merge = res => { Object.assign(shown(), res); draw(); };
+  const open = () => { if (!detail) openPost(shown(), {onRemoved: () => onRemoved(post), onChange: draw}); };
+  const who = (p, small) => h('div', {class: 'pwho'},
+    h('button', {class: 'plink', type: 'button', onclick: () => attempt(() => openProfile(p.authorId))}, avatarEl({name: p.authorName, authorAvatar: p.authorAvatar}, small ? 28 : 40)),
+    h('div', {},
+      h('button', {class: 'plink name', type: 'button', onclick: () => attempt(() => openProfile(p.authorId))}, p.authorName || 'Someone'),
+      h('div', {class: 'muted'}, timeAgo(p.createdAt) + (p.editedAt ? ' (edited)' : ''))));
+
+  const act = (text, fn, on = false) => h('button', {class: 'pact' + (on ? ' on' : ''), type: 'button', onclick: () => attempt(fn)}, text);
+
+  function draw() {
+    const s = shown();
+    if (isRepost() && s.deleted) {
+      root.replaceChildren(h('div', {class: 'muted'}, 'The post you shared was removed by its author.'),
+        h('div', {class: 'row'}, btn('Undo this repost', remove, 'alt tiny')));
+      return;
+    }
+    const mineShown = s.authorId === me(), minePost = post.authorId === me();
+    const items = [
+      mineShown && !isRepost() ? {text: 'Edit', fn: edit} : null,
+      minePost ? {text: isRepost() ? 'Undo repost' : 'Delete', fn: remove, danger: true} : null,
+      !mineShown ? {text: 'Follow', fn: async () => { await api('social', 'PUT', `/api/v1/follows/${s.authorId}`); toast('Following'); }} : null,
+      !mineShown ? {text: 'Report', fn: () => reportThis('POST', s.id)} : null,
+      !minePost && store.user.role && /ADMIN|MODERATOR/.test(store.user.role) ? {text: 'Remove as moderator', fn: async () => { await api('social', 'DELETE', `/api/v1/admin/posts/${s.id}`); onRemoved(post); }, danger: true} : null,
+    ].filter(Boolean);
+    const reactions = Object.entries(s.reactions || {}).sort((a, b) => b[1] - a[1]);
+    const total = Number(s.likes) || 0, comments = Number(s.comments) || 0, shares = (Number(s.reposts) || 0) + (Number(s.quotes) || 0);
+    const summary = total || comments || shares ? h('div', {class: 'psummary'},
+      h('span', {}, ...reactions.slice(0, 3).map(([t]) => h('i', {class: 'dot', style: `background:${reactionColor(t)}`, title: reactionName(t)})), total ? ' ' + total : ''),
+      h('button', {class: 'plink muted', type: 'button', onclick: open}, [comments ? `${comments} ${comments === 1 ? 'comment' : 'comments'}` : '', shares ? `${shares} ${shares === 1 ? 'repost' : 'reposts'}` : ''].filter(Boolean).join('   '))) : null;
+    const my = s.myReaction;
+    const bar = h('div', {class: 'pbar'},
+      act(my ? reactionName(my) : 'Like', async () => {
+        merge(my ? await api('social', 'DELETE', `/api/v1/posts/${s.id}/like`) : await api('social', 'PUT', `/api/v1/posts/${s.id}/reaction/LIKE`));
+      }, !!my),
+      menu('React', REACTIONS.map(([t, label]) => ({text: label + (my === t ? '  (yours)' : ''), fn: async () => merge(await api('social', 'PUT', `/api/v1/posts/${s.id}/reaction/${t}`))})), 'pact'),
+      detail ? null : act('Comment', async () => open()),
+      menu(s.repostedByMe ? 'Reposted' : 'Share', [
+        {text: s.repostedByMe ? 'Undo repost' : 'Repost as it is', fn: async () => {
+          if (s.repostedByMe) await api('social', 'DELETE', `/api/v1/posts/${s.id}/repost`); else await api('social', 'POST', `/api/v1/posts/${s.id}/repost`);
+          merge(await api('social', 'GET', `/api/v1/posts/${s.id}`));
+          toast(s.repostedByMe ? 'Reposted' : 'Repost removed');
+          onPosted();
+        }},
+        {text: 'Quote with your own words', fn: async () => { const made = await openComposer({quote: s}); if (made) { merge(await api('social', 'GET', `/api/v1/posts/${s.id}`)); toast('Posted'); onPosted(); } }},
+      ], 'pact' + (s.repostedByMe ? ' on' : '')),
+      act(s.bookmarked ? 'Saved' : 'Save', async () => {
+        const was = s.bookmarked;
+        merge(was ? await api('social', 'DELETE', `/api/v1/posts/${s.id}/bookmark`) : await api('social', 'PUT', `/api/v1/posts/${s.id}/bookmark`));
+        toast(was ? 'Removed from saved' : 'Saved');
+      }, !!s.bookmarked));
+    put(root,
+      isRepost() ? h('div', {class: 'muted prepost'}, (post.authorId === me() ? 'You' : post.authorName || 'Someone') + ' reposted') : null,
+      h('div', {class: 'phead2'}, who(s), items.length ? menu('More', items, 'alt tiny') : null),
+      h('div', {class: 'pcontent' + (detail ? '' : ' tap'), onclick: ev => { if (!ev.target.closest('a,button,video,img')) open(); }}, postBody(s, {detail}), s.kind === 'QUOTE' ? embedded(s.original) : null),
+      summary, bar);
+  }
+  async function edit() {
+    const bg = !!post.background;
+    const v = await dialog('Edit post', {ok: 'Save', fields: [{name: 'text', label: bg ? `Words (up to ${MOST_ON_BACKGROUND} characters)` : 'Words', type: 'textarea', value: post.text || ''}]});
+    if (!v) return;
+    const text = v.text.trim();
+    if (!text) throw new Error('Write something first');
+    if (bg && [...text].length > MOST_ON_BACKGROUND) throw new Error(`A post with a background can have up to ${MOST_ON_BACKGROUND} characters`);
+    Object.assign(post, await api('social', 'PUT', `/api/v1/posts/${post.id}`, {text}));
+    draw();
+  }
+  async function remove() {
+    const rep = isRepost();
+    if (!await sure(rep ? 'Undo this repost' : 'Delete this post', rep ? 'It will no longer show on your page.' : 'Its reactions and comments go with it. Posts that quote it stay, and say it was removed.', rep ? 'Undo' : 'Delete')) return;
+    await api('social', 'DELETE', `/api/v1/posts/${post.id}`);
+    onRemoved(post);
+  }
+  draw();
+  return root;
+}
+/** A shared post shown inside a quote. */
+function embedded(o) {
+  if (!o || o.deleted) return h('div', {class: 'embed muted'}, 'This post was removed by its author.');
+  return h('div', {class: 'embed'}, h('div', {class: 'pwho'}, avatarEl({name: o.authorName, authorAvatar: o.authorAvatar}, 24), h('b', {}, o.authorName || 'Someone'), h('span', {class: 'muted'}, timeAgo(o.createdAt))), postBody(o, {detail: false}));
+}
+
+/** One post opened in its own window, with every comment under it. */
+function openPost(p, {onRemoved = () => {}, onChange = () => {}} = {}) {
+  const ctl = openSheet('Post', {onClose: onChange});
+  const card = postCard(p, {detail: true, onRemoved: x => { ctl.close(); onRemoved(x); }});
+  ctl.body.append(card, h('h3', {class: 'sub'}, 'Comments'), commentsSection(p.id, p.authorId));
+  return ctl;
+}
+
+function commentsSection(postId, postAuthorId) {
+  const root = h('div', {class: 'comments'});
+  const state = {sort: 'top', page: 0, rows: [], more: false, open: new Set(), replies: {}, replyTo: null, media: null};
+  const meId = store.user.id;
+  const load = async (reset = true) => {
+    if (reset) { state.page = 0; state.rows = []; }
+    const got = await api('social', 'GET', `/api/v1/posts/${postId}/comments?sort=${state.sort}&page=${state.page}`);
+    state.rows = reset ? got : state.rows.concat(got);
+    state.more = got.length >= 20;
+    for (const id of state.open) state.replies[id] = await api('social', 'GET', `/api/v1/comments/${id}/replies`);
+    draw();
+  };
+  const row = (c, nested) => {
+    const mine = c.authorId === meId;
+    const items = [
+      mine ? {text: 'Edit', fn: async () => {
+        const v = await dialog('Edit comment', {ok: 'Save', fields: [{name: 'text', label: 'Comment', type: 'textarea', value: c.text || ''}]});
+        if (v && v.text.trim()) { await api('social', 'PUT', `/api/v1/comments/${c.id}`, {text: v.text.trim()}); await load(); }
+      }} : null,
+      mine || postAuthorId === meId ? {text: 'Delete', danger: true, fn: async () => { if (await sure('Delete this comment', 'It will be removed for everyone.', 'Delete')) { await api('social', 'DELETE', `/api/v1/posts/${postId}/comments/${c.id}`); await load(); } }} : null,
+      !mine ? {text: 'Report', fn: () => reportThis('COMMENT', c.id)} : null,
+    ].filter(Boolean);
+    const rootId = c.rootId || c.id;
+    return h('div', {class: 'comment' + (nested ? ' nested' : '')},
+      h('button', {class: 'plink', type: 'button', onclick: () => attempt(() => openProfile(c.authorId))}, avatarEl({name: c.authorName, authorAvatar: c.authorAvatar}, nested ? 26 : 32)),
+      h('div', {class: 'cbody'},
+        h('div', {class: 'cbubble'},
+          h('div', {class: 'chead'}, h('b', {}, c.authorName || 'Someone'), c.authorId === postAuthorId ? h('span', {class: 'pill role'}, 'Author') : null, h('span', {class: 'muted'}, timeAgo(c.createdAt) + (c.editedAt ? ' (edited)' : ''))),
+          c.replyToName && nested ? h('div', {class: 'muted'}, 'Replying to ' + c.replyToName) : null,
+          c.text ? h('p', {class: 'text'}, c.text) : null,
+          mediaGrid(c.attachments || [])),
+        h('div', {class: 'cacts'},
+          h('button', {class: 'link' + (c.liked ? ' on' : ''), type: 'button', onclick: () => attempt(async () => {
+            await api('social', c.liked ? 'DELETE' : 'PUT', `/api/v1/comments/${c.id}/like`); await load(); })}, `${c.liked ? 'Liked' : 'Like'}${c.likes ? ' ' + c.likes : ''}`),
+          h('button', {class: 'link', type: 'button', onclick: () => { state.replyTo = {id: c.id, name: c.authorName, root: rootId}; draw(); }}, 'Reply'),
+          items.length ? menu('More', items, 'alt tiny') : null),
+        !nested && c.replies > 0 ? h('div', {}, h('button', {class: 'link', type: 'button', onclick: () => attempt(async () => {
+          if (state.open.has(c.id)) state.open.delete(c.id); else { state.open.add(c.id); state.replies[c.id] = await api('social', 'GET', `/api/v1/comments/${c.id}/replies`); }
+          draw();
+        })}, state.open.has(c.id) ? 'Hide replies' : `View ${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}`)) : null,
+        !nested && state.open.has(c.id) ? h('div', {class: 'replies'}, (state.replies[c.id] || []).map(r => row(r, true))) : null));
+  };
+  const input = h('textarea', {rows: 2, placeholder: 'Write a comment', maxlength: 4000});
+  const attached = h('div', {class: 'row'});
+  const picker = h('button', {class: 'btn alt tiny', type: 'button', onclick: () => attempt(async () => {
+    const f = await pickFile('image/*'); if (!f) return;
+    state.media = await uploadMedia(f); drawAttached();
+  })}, 'Add picture');
+  const drawAttached = () => attached.replaceChildren(...(state.media ? [h('span', {class: 'pill'}, 'Picture attached'), btn('Remove', () => { state.media = null; drawAttached(); }, 'alt tiny')] : []));
+  const send = btn('Comment', async () => {
+    const text = input.value.trim();
+    if (!text && !state.media) throw new Error('Write a comment first');
+    const body = {text};
+    if (state.replyTo) body.parentId = state.replyTo.id;
+    if (state.media) body.media = state.media.id;
+    await api('social', 'POST', `/api/v1/posts/${postId}/comments`, body);
+    if (state.replyTo) state.open.add(state.replyTo.root);
+    input.value = ''; state.media = null; state.replyTo = null;
+    await load();
+  });
+  const sort = h('select', {onchange: ev => { state.sort = ev.target.value; attempt(load); }},
+    [['top', 'Top comments'], ['new', 'Newest first'], ['old', 'Oldest first']].map(([v, t]) => h('option', {value: v}, t)));
+  function draw() {
+    put(root,
+      h('div', {class: 'row sortbar'}, sort),
+      state.rows.length ? state.rows.map(c => row(c, false)) : h('div', {class: 'muted'}, 'No comments yet. Start the conversation.'),
+      state.more ? h('div', {class: 'row'}, btn('More comments', async () => { state.page++; await load(false); }, 'alt')) : null,
+      h('div', {class: 'composer-line'},
+        state.replyTo ? h('div', {class: 'muted'}, 'Replying to ' + state.replyTo.name + ' ', h('button', {class: 'link', type: 'button', onclick: () => { state.replyTo = null; draw(); }}, 'Cancel')) : null,
+        input, attached, h('div', {class: 'row'}, send, picker)));
+  }
+  attempt(load);
+  return root;
+}
+
+/** Writing a post: words, pictures or one video, or a background for words alone; or a quote of someone else's post. */
+async function openComposer({quote = null} = {}) {
+  return new Promise(resolve => {
+    const state = {files: [], background: null, busy: false};
+    let made = null;
+    const ctl = openSheet(quote ? 'Quote post' : 'Create post', {onClose: () => resolve(made)});
+    const text = h('textarea', {rows: 5, placeholder: quote ? 'Add your own words' : 'What are you working on?', maxlength: 10000, oninput: () => redraw()});
+    const stage = h('div', {class: 'cstage'});
+    const swatches = h('div', {class: 'swatches'});
+    const previews = h('div', {class: 'previews'});
+    const counter = h('div', {class: 'muted'});
+    const pickMedia = (accept, one) => btn(one ? 'Add video' : 'Add pictures', async () => {
+      const f = await pickFile(accept); if (!f) return;
+      if (f.type.startsWith('video/') && state.files.length) throw new Error('A post can have one video, or pictures, but not both');
+      if (!f.type.startsWith('video/') && state.files.some(x => x.type.startsWith('video/'))) throw new Error('A post can have one video, or pictures, but not both');
+      if (!f.type.startsWith('video/') && state.files.length >= 4) throw new Error('A post can have up to 4 pictures');
+      state.busy = true; redraw();
+      try { state.files.push(await uploadMedia(f)); state.background = null; } finally { state.busy = false; redraw(); }
+    }, 'alt');
+    const post = btn('Post', async () => {
+      const words = text.value.trim();
+      if (!words && !state.files.length && !quote) throw new Error('Write something, or add a picture or a video');
+      if (state.background && !words) throw new Error('Write something to put on the background');
+      if (state.background && [...words].length > MOST_ON_BACKGROUND) throw new Error(`A post with a background can have up to ${MOST_ON_BACKGROUND} characters`);
+      made = await api('social', 'POST', '/api/v1/posts', {text: words, media: state.files.map(f => f.id), ...(state.background ? {background: state.background} : {}), ...(quote ? {repostOf: quote.id} : {})}, {'Idempotency-Key': uid()});
+      ctl.close();
+    });
+    function redraw() {
+      const bg = backgroundFor(state.background);
+      stage.replaceChildren();
+      if (bg) {
+        text.className = 'onbg';
+        text.style.cssText = `color:${bg.text};font-size:${backgroundTextSize(text.value)}px`;
+        stage.append(h('div', {class: 'bgpost edit', style: backgroundCss(bg) + ';min-height:280px'}, text));
+      } else { text.className = ''; text.style.cssText = ''; stage.append(text); }
+      const canBg = !state.files.length && !quote;
+      swatches.replaceChildren(...(canBg ? [h('button', {class: 'swatch none' + (!bg ? ' on' : ''), type: 'button', title: 'No background', onclick: () => { state.background = null; redraw(); }}, 'None'),
+        ...POST_BACKGROUNDS.map(b => h('button', {class: 'swatch' + (state.background === b.id ? ' on' : ''), type: 'button', title: b.label, style: backgroundCss(b), onclick: () => { state.background = b.id; redraw(); }}))] : []));
+      previews.replaceChildren(...state.files.map((f, i) => h('div', {class: 'preview'},
+        kindOfType(f.type) === 'video' ? h('video', {src: mediaSrc(f.id), muted: true}) : h('img', {src: mediaSrc(f.id), alt: ''}),
+        h('button', {class: 'btn alt tiny', type: 'button', onclick: () => { state.files.splice(i, 1); redraw(); }}, 'Remove'))));
+      counter.textContent = bg ? `${[...text.value].length} of ${MOST_ON_BACKGROUND} characters` : state.busy ? 'Uploading' : '';
+      post.disabled = state.busy;
+    }
+    ctl.body.append(...[stage, counter, swatches, previews, quote ? h('div', {}, h('div', {class: 'muted'}, 'You are quoting'), embedded(quote)) : null,
+      h('div', {class: 'row'}, ...[post, quote ? null : pickMedia('image/*', false), quote ? null : pickMedia('video/*', true)].filter(Boolean))].filter(Boolean));
+    redraw();
+    text.focus();
+  });
+}
+
+/** The feed as the app has it: Everyone, Following and Saved, a search that filters what is loaded, a prompt to post, and Load more. */
+async function feedPage({authorId = null} = {}) {
+  const st = {scope: 'all', page: 0, rows: [], more: false, loading: false, query: '', problem: null};
+  const root = h('div', {class: 'feed'});
+  const list = h('div', {class: 'plist'});
+  const tabs = h('div', {class: 'pilltabs', role: 'tablist'});
+  const status = h('div', {});
+  const loadBtn = btn('Load more', () => load(false), 'alt');
+  const hay = p => ((p.text || '') + ' ' + (p.authorName || '') + ' ' + ((p.original && p.original.text) || '') + ' ' + ((p.original && p.original.authorName) || '')).toLowerCase();
+  const draw = () => {
+    const q = st.query.trim().toLowerCase();
+    const shownRows = q ? st.rows.filter(p => hay(p).includes(q)) : st.rows;
+    list.replaceChildren(...shownRows.map(p => postCard(p, {onRemoved: x => { st.rows = st.rows.filter(r => r !== x); draw(); }, onPosted: () => load(true)})));
+    const empty_ = {all: 'No posts yet. Share your work.', following: 'Nobody you follow has posted yet. Follow people from the People tab.', saved: 'Nothing saved yet. Use Save on a post to keep it here.'}[st.scope];
+    status.replaceChildren(...[
+      st.problem ? empty(st.problem) : null,
+      !st.problem && !st.loading && !st.rows.length ? empty(authorId ? 'No posts yet.' : empty_) : null,
+      !st.problem && q && st.rows.length && !shownRows.length ? empty(`No post you have loaded matches "${st.query}". Load more to search further.`) : null,
+      st.loading ? h('div', {class: 'muted'}, 'Loading') : null].filter(Boolean));
+    loadBtn.hidden = !st.more || st.loading;
+    tabs.replaceChildren(...(authorId ? [] : [['all', 'Everyone'], ['following', 'Following'], ['saved', 'Saved']].map(([k, t]) =>
+      h('button', {type: 'button', role: 'tab', class: st.scope === k ? 'on' : '', onclick: () => { if (st.scope !== k) { st.scope = k; load(true); } }}, t))));
+  };
+  async function load(reset) {
+    if (st.loading) return;
+    st.loading = true; st.problem = null;
+    if (reset) { st.page = 0; st.rows = []; }
+    draw();
+    try {
+      const path = authorId ? `/api/v1/users/${authorId}/posts?page=${st.page}` : st.scope === 'saved' ? `/api/v1/bookmarks?page=${st.page}` : `/api/v1/feed?page=${st.page}&scope=${st.scope}`;
+      const got = await api('social', 'GET', path);
+      st.rows = reset ? got : st.rows.concat(got);
+      st.more = got.length >= 20;
+      st.page++;
+    } catch (e) { st.problem = e.message; }
+    st.loading = false;
+    draw();
+  }
+  const prompt = authorId || false ? null : h('button', {class: 'prompt', type: 'button', onclick: () => attempt(async () => { if (await openComposer()) load(true); })},
+    avatarEl({name: store.user.name, profilePictureUrl: store.user.profilePictureUrl}, 36), h('span', {}, 'What are you working on?'));
+  const search = searchBox('Search posts and people', v => { st.query = v; draw(); });
+  root.append(...[tabs, search, prompt, status, list, h('div', {class: 'row center'}, loadBtn)].filter(Boolean));
+  await load(true);
+  return [root];
+}
+
+/* People as the app has them: everyone on a list that filters as you type, Following and Followers, follow buttons, and a profile that opens in its own window. */
+
+const starsText = n => '\u2605'.repeat(n) + '\u2606'.repeat(5 - n);
+const personLine = (p, q) => {
+  const bits = [p.headline, p.username ? '@' + p.username : '', p.email].filter(Boolean);
+  const s = (q || '').toLowerCase();
+  return (s && bits.find(x => String(x).toLowerCase().includes(s))) || bits[0] || '';
+};
+
+/** The People screen: Discover, Following and Followers, one search that filters the list and also looks everyone up once two letters are typed. */
+async function peoplePage() {
+  const st = {tab: 'discover', query: '', following: new Set(), followers: new Set(), known: {}, suggested: [], more: false, found: [], searching: false, problem: null, loading: true, ticket: 0};
+  const root = h('div', {class: 'people'});
+  const tabs = h('div', {class: 'pilltabs', role: 'tablist'});
+  const list = h('div', {class: 'rows'});
+  const status = h('div', {});
+  const moreBtn = btn('Load more', () => loadMore(), 'alt');
+  const me = store.user.id;
+  const PAGE = 40;
+
+  async function hydrate(ids) {
+    const todo = [...new Set(ids)].filter(id => !st.known[id]);
+    for (let i = 0; i < todo.length && i < 240; i += PAGE) {
+      const batch = todo.slice(i, i + PAGE);
+      try { for (const p of await api('social', 'GET', '/api/v1/people/cards?ids=' + batch.map(encodeURIComponent).join(','))) st.known[p.id] = p; } catch {}
+      for (const id of batch) st.known[id] ??= {id, name: 'Member'};
+      draw();
+    }
+  }
+  async function load() {
+    st.loading = true; st.problem = null; draw();
+    try {
+      const [a, b] = await Promise.all([api('social', 'GET', '/api/v1/follows/me/following'), api('social', 'GET', '/api/v1/follows/me/followers')]);
+      st.following = new Set(a.map(String)); st.followers = new Set(b.map(String));
+      try {
+        st.suggested = await api('social', 'GET', `/api/v1/people/suggested?limit=${PAGE}`);
+        st.more = st.suggested.length >= PAGE;
+        for (const p of st.suggested) st.known[p.id] = p;
+      } catch {}
+      st.loading = false; draw();
+      await hydrate([...st.following, ...st.followers]);
+    } catch (e) { st.problem = e.message; st.loading = false; draw(); }
+  }
+  async function loadMore() {
+    const got = await api('social', 'GET', `/api/v1/people/suggested?limit=${PAGE}&offset=${st.suggested.length}`);
+    const have = new Set(st.suggested.map(p => p.id));
+    for (const p of got) if (!have.has(p.id)) { st.suggested.push(p); st.known[p.id] = p; }
+    st.more = got.length >= PAGE;
+    draw();
+  }
+  async function toggle(id) {
+    if (st.following.has(id)) { await api('social', 'DELETE', `/api/v1/follows/${id}`); st.following.delete(id); }
+    else { await api('social', 'PUT', `/api/v1/follows/${id}`); st.following.add(id); }
+    draw();
+  }
+  const typed = v => {
+    const t = v.trim();
+    st.query = t; st.found = [];
+    const mine = ++st.ticket;
+    if (t.length < 2) { st.searching = false; draw(); return; }
+    st.searching = true; draw();
+    api('auth', 'GET', '/api/v1/directory/search?query=' + encodeURIComponent(t)).then(rows => {
+      if (mine !== st.ticket) return;
+      st.found = rows.filter(r => r.id !== me).map(r => ({id: r.id, name: r.name || r.displayName || r.username || 'Member', headline: personLine(r, t), avatarUrl: r.profilePictureUrl}));
+      st.searching = false; draw();
+    }).catch(e => { if (mine === st.ticket) { st.searching = false; draw(); toast(e.message); } });
+  };
+  const relation = id => st.following.has(id) && st.followers.has(id) ? 'Friends' : st.followers.has(id) ? 'Follows you' : '';
+  const row = p => {
+    const id = String(p.id), rel = relation(id), on = st.following.has(id);
+    return item({avatar: {name: p.name || 'Member', profilePictureUrl: p.avatarUrl}, title: p.name || 'Member',
+      sub: [rel, p.headline].filter(Boolean).join(', '),
+      onclick: () => attempt(() => openProfile(id, {after: () => load()})),
+      trailing: btn(on ? 'Following' : st.followers.has(id) ? 'Follow back' : 'Follow', async () => { await toggle(id); }, on ? 'alt' : '')});
+  };
+  const matches = p => {
+    const s = st.query.toLowerCase();
+    return !s || [p.name, p.headline, p.username, p.place].some(x => String(x || '').toLowerCase().includes(s));
+  };
+  function draw() {
+    const counts = {discover: 'Discover', following: `Following ${st.following.size}`, followers: `Followers ${st.followers.size}`};
+    tabs.replaceChildren(...Object.entries(counts).map(([k, t]) => h('button', {type: 'button', role: 'tab', class: st.tab === k ? 'on' : '', onclick: () => { st.tab = k; draw(); }}, t)));
+    const base = st.tab === 'discover' ? st.suggested : [...(st.tab === 'following' ? st.following : st.followers)].filter(id => id !== me).map(id => st.known[id] || {id, name: 'Loading'});
+    const local = base.filter(matches);
+    const seen = new Set(local.map(p => String(p.id)));
+    const others = st.found.filter(p => !seen.has(String(p.id)));
+    const kids = [];
+    if (local.length) kids.push(...local.map(row));
+    if (st.query.length >= 2 && others.length) kids.push(h('h3', {class: 'sub'}, local.length ? 'More people' : 'People'), ...others.map(row));
+    list.replaceChildren(...kids);
+    status.replaceChildren(...[
+      st.problem ? empty(st.problem) : null,
+      st.loading ? h('div', {class: 'muted'}, 'Loading') : null,
+      !st.loading && !st.problem && !kids.length && !st.searching ? empty(st.query
+        ? `Nobody matches "${st.query}".`
+        : st.tab === 'following' ? 'You are not following anyone yet. Find people on Discover.' : st.tab === 'followers' ? 'Nobody follows you yet. Share what you are working on.' : 'Nobody to show yet.') : null,
+      st.searching ? h('div', {class: 'muted'}, 'Searching everyone') : null].filter(Boolean));
+    moreBtn.hidden = !(st.tab === 'discover' && st.more && !st.query);
+  }
+  root.append(tabs, searchBox('Search people by name, username or email', typed), status, list, h('div', {class: 'row center'}, moreBtn));
+  load();
+  return [root];
+}
+
+/** A person, in a window: their picture and cover, what they wrote about themselves, their posts and reviews, and what you can do. For your own profile it is the profile screen itself. For staff it adds the account and the buttons that change it. */
+async function openProfile(id, {admin = null, after = () => {}} = {}) {
+  if (id === store.user.id) {
+    const ctl = openSheet('Profile', {onClose: after});
+    const reload = async () => ctl.body.replaceChildren(...await profilePage({onDone: reload, leave: () => ctl.close()}));
+    await reload();
+    return ctl;
+  }
+  const ctl = openSheet('Profile', {onClose: after});
+  const load = async () => {
+    const [social, fl, fr] = await Promise.all([api('social', 'GET', `/api/v1/profiles/${id}`).catch(() => null),
+      api('social', 'GET', '/api/v1/follows/me/following').catch(() => []), api('social', 'GET', '/api/v1/follows/me/followers').catch(() => [])]);
+    let reviews = [];
+    try { reviews = await api('social', 'GET', `/api/v1/reviews/${id}`); } catch {}
+    let account = null;
+    if (admin !== false && /^(ADMIN|COMPLIANCE|FINANCE|MODERATOR)$/.test(store.user.role || '')) {
+      try { account = await api('auth', 'GET', `/api/v1/admin/users/${id}`); } catch {}
+    }
+    return {social, reviews, account, following: fl.map(String).includes(id), followsYou: fr.map(String).includes(id)};
+  };
+  const state = {tab: 'posts'};
+  async function render() {
+    const d = await load();
+    const p = d.social?.profile || {};
+    const name = d.account?.name || d.social?.name || 'Member';
+    const username = d.account?.username || d.social?.username;
+    const ratings = d.reviews.map(r => Number(r.stars) || 0);
+    const average = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null;
+    const cover = h('div', {class: 'cover'});
+    if (p.coverUrl) cover.style.backgroundImage = 'url("' + mediaUrl(p.coverUrl).replace(/"/g, '%22') + '")';
+    const stat = (label, n) => h('div', {class: 'stat'}, h('b', {}, String(n ?? 0)), h('span', {}, label));
+    const refresh2 = async () => { await render(); };
+    const follow = btn(d.following ? 'Following' : d.followsYou ? 'Follow back' : 'Follow', async () => {
+      await api('social', d.following ? 'DELETE' : 'PUT', `/api/v1/follows/${id}`); await refresh2(); }, d.following ? 'alt' : '');
+    const review = btn(d.reviews.some(r => r.authorId === store.user.id) ? 'Edit your review' : 'Leave a review', async () => {
+      const mine = d.reviews.find(r => r.authorId === store.user.id);
+      const v = await dialog('Review ' + name, {text: 'Say how it was to work with them.', ok: 'Save review', fields: [
+        {name: 'stars', label: 'Stars', options: ['5', '4', '3', '2', '1'], value: String(mine?.stars || 5)}, {name: 'text', label: 'What happened', type: 'textarea', value: mine?.text || ''}]});
+      if (!v) return;
+      await api('social', 'POST', `/api/v1/reviews/${id}`, {stars: Number(v.stars), text: v.text.trim()});
+      toast('Thank you'); await refresh2();
+    }, 'alt');
+    const report = btn('Report', () => reportThis('USER', id), 'alt');
+    const staffRow = d.account ? [btn('Edit details', async () => { if (await userEdit(d.account) !== false) { toast('Done'); await refresh2(); after(); } }),
+      menu('Manage', userActions(d.account, async () => { await refresh2(); after(); }, {view: false}), 'alt')] : [];
+    const header = h('div', {class: 'card phead'}, cover, h('div', {class: 'pbody'},
+      h('div', {class: 'pavatar plain'}, avatarEl({name, profilePictureUrl: p.avatarUrl}, 104)),
+      h('h3', {}, name), h('div', {class: 'muted'}, username ? '@' + username : ''),
+      p.headline ? h('p', {class: 'headline'}, p.headline) : null,
+      p.bio ? h('p', {class: 'text'}, p.bio) : null,
+      p.location ? h('div', {class: 'muted'}, p.location) : null,
+      (p.skills || []).length ? h('div', {class: 'skills'}, p.skills.map(s => h('span', {class: 'pill role'}, s))) : null,
+      average == null ? null : h('div', {class: 'muted'}, `${starsText(Math.round(average))}  ${average.toFixed(1)} from ${ratings.length} ${ratings.length === 1 ? 'review' : 'reviews'}`),
+      h('div', {class: 'stats'}, stat('Posts', d.social?.posts), stat('Followers', d.social?.followers), stat('Following', d.social?.following), stat('Likes', d.social?.likes)),
+      d.account ? h('div', {class: 'chips'}, d.account.email ? chip('Email', d.account.email) : null, chip('Role', d.account.role), chip('Status', d.account.status || 'ACTIVE'),
+        chip('Identity', d.account.kycStatus || 'NONE'), chip('Sponsor', d.account.sponsorStatus || 'NONE')) : null,
+      h('div', {class: 'row'}, follow, review, report, ...staffRow)));
+    const tabKeys = [['posts', 'Posts'], ['reviews', `Reviews ${ratings.length}`], ...(d.account ? [['account', 'Account']] : [])];
+    const bar = h('div', {class: 'pilltabs', role: 'tablist'});
+    const body = h('div', {});
+    const drawTab = async () => {
+      bar.replaceChildren(...tabKeys.map(([k, t]) => h('button', {type: 'button', role: 'tab', class: state.tab === k ? 'on' : '', onclick: () => { state.tab = k; drawTab(); }}, t)));
+      if (state.tab === 'posts') {
+        body.replaceChildren(h('div', {class: 'muted'}, 'Loading'));
+        try { const nodes = await feedPage({authorId: id}); if (state.tab === 'posts') body.replaceChildren(...nodes); } catch (e) { body.replaceChildren(empty(e.message)); }
+      } else if (state.tab === 'reviews') {
+        body.replaceChildren(...(d.reviews.length ? d.reviews.map(r => h('div', {class: 'card'},
+          h('div', {class: 'pwho'}, avatarEl({name: r.authorName, authorAvatar: r.authorAvatar}, 32), h('div', {}, h('b', {}, r.authorName || 'Someone'), h('div', {class: 'muted'}, starsText(Number(r.stars) || 0) + '  ' + timeAgo(r.createdAt)))),
+          r.text ? h('p', {class: 'text'}, r.text) : null)) : [empty('No reviews yet.')]));
+      } else {
+        const a = d.account;
+        const address = [a.address1, a.address2, a.city, a.region, a.postalCode].filter(Boolean).join(', ');
+        const st2 = (a.status || 'ACTIVE') + (a.statusReason ? ': ' + a.statusReason : '') + (a.suspendedUntil ? ', until ' + stamp(a.suspendedUntil) : '');
+        body.replaceChildren(h('div', {class: 'card'}, h('h3', {}, 'Account'), facts([['First name', a.firstName], ['Middle name', a.middleName], ['Last name', a.lastName], ['Username', a.username ? '@' + a.username : ''],
+          ['Email', a.email], ['Phone', a.phone], ['Country', a.country], ['Address', address], ['Date of birth', a.dateOfBirth], ['Role', a.role], ['Status', st2],
+          ['Identity', a.kycStatus], ['Sponsor', a.sponsorStatus], ['Account id', a.id]].map(([k, v]) => [k, v || 'Not added yet']))));
+      }
+    };
+    ctl.body.replaceChildren(header, bar, body);
+    await drawTab();
+  }
+  try { await render(); } catch (e) { ctl.close(); throw e; }
+  return ctl;
 }
 
 /* The API tab: every endpoint of this service, with a sample request you can change and send, and the answer under it. */
@@ -864,6 +1633,7 @@ function watchPrompts() {
 }
 async function boot(service, tabs) {
   TABS = [...tabs.filter(t => !t.admin && !t.dev), ...tabs.filter(t => t.admin && !t.dev), ...tabs.filter(t => t.dev)];
+  followSharedSignIn();
   document.getElementById('service').textContent = (service === 'ai' ? 'AI' : service) + ' console';
   document.title = service + ' console | Brightforth';
   document.getElementById('links').replaceChildren(...Object.keys(PORTS).flatMap(s => [h('a', {href: consoleUrl(s)}, s === 'ai' ? 'AI' : s)]));
