@@ -208,6 +208,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .or .rule{flex:1;height:1px;background:var(--line)}
 .prov{display:grid;grid-template-columns:1fr 1fr;gap:.65rem;margin-top:1rem}
 .prov-btn{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;width:100%}
+.prov>.prov-btn:last-child:nth-child(odd){grid-column:1/-1}
 .marks{display:inline-flex;width:1.5rem;height:1.5rem;flex:none}
 .mark{width:1.5rem;height:1.5rem;object-fit:contain}
 html[data-mode=dark] .mark.lm{display:none}
