@@ -69,6 +69,10 @@ public class EmailService {
     @Value("${app.url:http://localhost:2000}")
     private String appUrl;
 
+    /** The auth service's open page. The button in each email goes there, so the app opens when there is one on the device. */
+    @Value("${app.open-url:http://localhost:9101/api/v1/auth/open}")
+    private String openUrl;
+
     @Value("${app.support-email:support@brightforth.com}")
     private String supportEmail;
 
@@ -282,7 +286,7 @@ public class EmailService {
         // it consistently rather than relying on each call site to
         // remember to pass one.
         vars.put("timestamp", LocalDateTime.now().format(TIMESTAMP_FORMAT));
-        vars.putIfAbsent("appUrl", appUrl);
+        vars.putIfAbsent("appUrl", openUrl == null || openUrl.isBlank() ? appUrl : openUrl);
         vars.putIfAbsent("supportEmail", supportEmail);
         vars.put("year", String.valueOf(Year.now().getValue()));
 

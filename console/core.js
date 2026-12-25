@@ -117,7 +117,7 @@ async function confirmed(fn) {
   catch (e) {
     if (e.status !== 428) throw e;
     const v = await dialog('Confirm it is you', {text: 'This change needs your password again.', ok: 'Confirm',
-      fields: [{name: 'password', label: 'Password', type: 'password'}, {name: 'code', label: 'Authenticator code', hint: 'Leave empty if you do not use one'}]});
+      fields: [{name: 'password', label: 'Password', type: 'password'}, ...(store.user?.totpEnabled ? [{name: 'code', label: 'Authenticator code'}] : [])]});
     if (!v) throw new Error('Cancelled');
     const r = await api('auth', 'POST', '/api/v1/auth/security/confirm', {password: v.password, code: (v.code || '').trim()});
     return await fn({'X-Confirm-Token': r.token});
@@ -187,7 +187,8 @@ async function socialFinish(proof) {
       return true;
     } catch (e) {
       if (e.status !== 428) throw e;
-      const code = await askOne('Two-factor code', 'Code from your authenticator app', {text: e.message});
+      const emailed = e.body?.method !== 'totp';
+      const code = await askOne(emailed ? 'Check your email' : 'Two-factor code', emailed ? 'Code from your email' : 'Code from your authenticator app', {text: e.message});
       if (!code) return false;
       extra = {details: {code}};
     }
@@ -533,15 +534,6 @@ function openLook() {
 }
 document.getElementById('look')?.addEventListener('click', openLook);
 
-/** Staff powers stay off until an authenticator app is on, so every staff call would answer 403. Say so instead. */
-function heldNotice() {
-  const at = visibleTabs().findIndex(x => x.title === 'Security');
-  return h('div', {class: 'card'}, h('h3', {}, 'Staff access is on hold'),
-    h('p', {}, 'Your account has staff powers, but they stay off until you turn on an authenticator app. Until then the staff pages cannot load.'),
-    h('p', {class: 'muted'}, 'Open Security, turn on the authenticator app and scan the code. This page opens as soon as it is on.'),
-    h('div', {class: 'row'}, at >= 0 ? btn('Open Security', () => show(at)) : h('a', {class: 'btn', href: consoleUrl('auth')}, 'Open the auth console')));
-}
-
 let TABS = [], current = 0, cleanup = null;
 async function show(i) {
   if (cleanup) { cleanup(); cleanup = null; }
@@ -550,7 +542,6 @@ async function show(i) {
   const t = visibleTabs()[i];
   const body = h('div', {}, h('p', {class: 'muted'}, 'Loading...'));
   document.getElementById('main').replaceChildren(h('h2', {}, t.title), h('p', {class: 'sub'}, t.sub || ''), body);
-  if (t.admin && store.user?.mfaSetupRequired) { body.replaceChildren(heldNotice()); return; }
   try { const out = [].concat(await t.render()); body.replaceChildren(...out); }
   catch (e) { body.replaceChildren(empty(e.message)); }
 }
