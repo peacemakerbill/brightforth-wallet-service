@@ -320,6 +320,52 @@
       ]
     },
     {
+      "name": "Admin Finance Settings",
+      "item": [
+        {
+          "name": "List finance settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/finance/settings",
+            "description": "Every setting of the wallet with its value and where it comes from. Needs the role: ADMIN or FINANCE."
+          }
+        },
+        {
+          "name": "Change a finance setting",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/finance/settings/{{settingKey}}",
+            "description": "Changes one setting. Only an administrator can change a key or a password. Needs the role: ADMIN or FINANCE.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reset a finance setting",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/finance/settings/{{settingKey}}",
+            "description": "Goes back to the value in the .env file. Needs the role: ADMIN or FINANCE."
+          }
+        }
+      ]
+    },
+    {
       "name": "Admin Reconciliation",
       "item": [
         {

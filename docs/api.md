@@ -1,6 +1,6 @@
 # Wallet Service: all routes
 
-173 routes, read from the controllers of this service. The same list is in the Postman collection in [`postman/`](../postman/) and, with a request form for each route, in the **All endpoints** tab of the console at `http://localhost:9105/console`.
+176 routes, read from the controllers of this service. The same list is in the Postman collection in [`postman/`](../postman/) and, with a request form for each route, in the **All endpoints** tab of the console at `http://localhost:9105/console`.
 
 How to read the tables:
 
@@ -13,6 +13,7 @@ How to read the tables:
 - [Admin creditor payouts](#admin-creditor-payouts) (1)
 - [Admin exchange rates](#admin-exchange-rates) (2)
 - [Admin finance](#admin-finance) (11)
+- [Admin finance settings](#admin-finance-settings) (3)
 - [Admin gateway balances](#admin-gateway-balances) (8)
 - [Admin reconciliation](#admin-reconciliation) (9)
 - [Admin wallet](#admin-wallet) (28)
@@ -79,6 +80,14 @@ How to read the tables:
 | `GET` | `/api/v1/admin/finance/reports/daily` | ADMIN or FINANCE | Comprehensive daily financial report - built fresh against every entity from tonight's work (Deposit/Disbursement/Transfer/Payment/ CompanyLedgerEntry), not an extension of AdminWalletController's existing getDailyReport, whose real. |  |
 | `GET` | `/api/v1/admin/finance/reports/summary` | ADMIN or FINANCE | All-time platform summary - total volume ever processed across every entity, status breakdowns, provider breakdowns, and all-time commission revenue. |  |
 | `GET` | `/api/v1/admin/finance/transfers` | ADMIN or FINANCE | Get all transfers. |  |
+
+## Admin finance settings
+
+| Method | Path | Access | What it does | Body |
+|---|---|---|---|---|
+| `GET` | `/api/v1/admin/finance/settings` | ADMIN or FINANCE | Every setting of the wallet with its value, where the value comes from and whether a change needs a restart. A key or a password shows only whether it is set. |  |
+| `PUT` | `/api/v1/admin/finance/settings/{settingKey}` | ADMIN or FINANCE | Changes one setting. Only an administrator can change a key or a password. | `value` |
+| `DELETE` | `/api/v1/admin/finance/settings/{settingKey}` | ADMIN or FINANCE | Goes back to the value in the `.env` file. Only an administrator can do this for a key or a password. |  |
 
 ## Admin gateway balances
 

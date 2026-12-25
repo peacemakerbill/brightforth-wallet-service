@@ -349,7 +349,7 @@ Safaricom refuses a callback address that contains the word `mpesa` for STK push
 
 ## API
 
-All 173 routes are in [docs/api.md](docs/api.md), with who may call each one and the fields of its request body. Each can also be tried from the **All endpoints** tab of the [console](#the-console-and-postman), and a Postman collection with a request for every route is in [`postman/`](postman/). The routes you will use most:
+All 176 routes are in [docs/api.md](docs/api.md), with who may call each one and the fields of its request body. Each can also be tried from the **All endpoints** tab of the [console](#the-console-and-postman), and a Postman collection with a request for every route is in [`postman/`](postman/). The routes you will use most:
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -371,6 +371,7 @@ All 173 routes are in [docs/api.md](docs/api.md), with who may call each one and
 | `GET` | `/api/v1/admin/finance/reports/summary` | Totals (finance) |
 | `GET` | `/api/v1/admin/wallet/alerts` | What needs attention (finance) |
 | `GET` | `/api/v1/admin/finance/provider-stats` | How each provider has been doing (finance) |
+| `GET` | `/api/v1/admin/finance/settings` | The wallet's fees, limits and switches. `PUT` or `DELETE` on `/{key}` changes one or goes back to its `.env` value. Only an administrator can change a key or a password (finance) |
 | `POST` | `/api/v1/admin/finance/ledger-check/run` | Check that every balance matches its transactions. `GET /ledger-check` returns the last result (finance) |
 | `POST` | `/api/v1/admin/wallet/adjustment-requests` | Ask for a balance change. `GET` lists them, `/{id}/approve` and `/{id}/reject` decide (finance) |
 | `GET` | `/api/v1/admin/reconciliation/pending` | Payments waiting for a decision (finance) |
@@ -391,7 +392,7 @@ The console is a small web page that talks to the service the way the app does. 
 
 **Tabs.** Balance, Deposit, Deposits, Withdraw, Withdrawals, Send money, History, Providers, Cards, Recipients, Requests, Top-ups, Limits, Notifications, Finance summary, Alerts, Wallets, Adjustments, Gateway balances, To reconcile, Platform and Creditor payouts.
 
-**All endpoints.** The last tab, under the Developer heading, lists every route of this service (173 in all), grouped by area and searchable. Each route shows who may call it, then a form with its path values, query parameters, a sample JSON body or a file picker, and a Send button. The answer appears under the form and in the traffic panel on the right. Deleting and money-moving routes ask first. Routes that need the internal API key have a field for it. Nothing is saved in the page; the list is generated from the controllers when the console is built.
+**All endpoints.** The last tab, under the Developer heading, lists every route of this service (176 in all), grouped by area and searchable. Each route shows who may call it, then a form with its path values, query parameters, a sample JSON body or a file picker, and a Send button. The answer appears under the form and in the traffic panel on the right. Deleting and money-moving routes ask first. Routes that need the internal API key have a field for it. Nothing is saved in the page; the list is generated from the controllers when the console is built.
 
 ### Postman
 
