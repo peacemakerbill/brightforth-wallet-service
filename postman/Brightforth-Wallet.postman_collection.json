@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Brightforth Wallet",
-    "description": "brightforth-wallet-service. Set email and password in the collection variables, run Login, then call anything. Admin requests need an admin login. Internal requests need internalApiKey, which belongs in your local copy only. Provider callbacks are listed for completeness: the providers call those, not you.",
+    "description": "brightforth-wallet-service on port 9105. Wallets, deposits, withdrawals, transfers, payment requests, provider accounts, reconciliation and the provider callbacks of brightforth-wallet-service. Set email and password in the collection variables, run Login first, then call anything. Admin requests need an account with the role shown in each request's description. The internal API key belongs in your local copy only. Requests added from the code say who may call them and, where the answer is a typed object, carry an example of its shape.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -49,6 +49,82 @@
     },
     {
       "key": "internalApiKey",
+      "value": ""
+    },
+    {
+      "key": "depositId",
+      "value": ""
+    },
+    {
+      "key": "disbursementId",
+      "value": ""
+    },
+    {
+      "key": "operationId",
+      "value": ""
+    },
+    {
+      "key": "transactionId",
+      "value": ""
+    },
+    {
+      "key": "conversationId",
+      "value": ""
+    },
+    {
+      "key": "adjustmentrequestId",
+      "value": ""
+    },
+    {
+      "key": "name",
+      "value": ""
+    },
+    {
+      "key": "settingKey",
+      "value": ""
+    },
+    {
+      "key": "provider",
+      "value": ""
+    },
+    {
+      "key": "sessionId",
+      "value": ""
+    },
+    {
+      "key": "id",
+      "value": ""
+    },
+    {
+      "key": "paymentMethodId",
+      "value": ""
+    },
+    {
+      "key": "notificationId",
+      "value": ""
+    },
+    {
+      "key": "payeeId",
+      "value": ""
+    },
+    {
+      "key": "payerUserId",
+      "value": ""
+    },
+    {
+      "key": "code",
+      "value": ""
+    },
+    {
+      "key": "requestId",
+      "value": ""
+    },
+    {
+      "key": "userIdsId",
+      "value": ""
+    },
+    {
+      "key": "topupId",
       "value": ""
     }
   ],
@@ -193,6 +269,52 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/v1/admin/finance/ledger"
+          }
+        },
+        {
+          "name": "Last ledger check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/finance/ledger-check",
+            "description": "The result of the last check, or no data when none has run since the service started. Needs the role: ADMIN or FINANCE."
+          }
+        },
+        {
+          "name": "Run ledger check",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/finance/ledger-check/run",
+            "description": "Runs the check now. Needs the role: ADMIN or FINANCE."
+          }
+        },
+        {
+          "name": "Provider stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/finance/provider-stats?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "finance",
+                "provider-stats"
+              ],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "7",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "The last 7 days by default. Needs the role: ADMIN or FINANCE."
           }
         }
       ]
@@ -726,6 +848,98 @@
             "header": [],
             "url": "{{baseUrl}}/api/v1/admin/wallet/reports/balance-overview"
           }
+        },
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/wallet/adjustment-requests?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "wallet",
+                "adjustment-requests"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "?status=PENDING (the default), APPLIED, REJECTED, FAILED or ALL. Needs the role: ADMIN or FINANCE."
+          }
+        },
+        {
+          "name": "Create",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/wallet/adjustment-requests",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"string\",\n  \"email\": \"user@example.com\",\n  \"type\": \"string\",\n  \"reason\": \"Hello from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Body: {\"email\": \"who@example.com\", \"type\": \"CREDIT\", \"amount\": 250, \"reason\": \"Duplicate charge on 14 Dec\"}. Needs the role: ADMIN or FINANCE."
+          }
+        },
+        {
+          "name": "Approve",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/wallet/adjustment-requests/{{adjustmentrequestId}}/approve",
+            "description": "Needs a fresh password confirmation, and a different staff member than the one who asked. Needs the role: ADMIN or FINANCE."
+          }
+        },
+        {
+          "name": "Reject",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/wallet/adjustment-requests/{{adjustmentrequestId}}/reject",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Hello from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Body: {\"note\": \"Why it is rejected\"}. Needs the role: ADMIN or FINANCE."
+          }
+        },
+        {
+          "name": "Alerts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/wallet/alerts",
+            "description": "Needs the role: ADMIN or FINANCE."
+          }
         }
       ]
     },
@@ -838,6 +1052,29 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/v1/disbursements/history"
+          }
+        },
+        {
+          "name": "Disburse to business",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/disbursements/b2b",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 1000,\n  \"currency\": \"KES\",\n  \"kind\": \"string\",\n  \"number\": \"string\",\n  \"accountReference\": \"string\",\n  \"remarks\": \"string\",\n  \"reference\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Pays a till or a paybill out of the caller's own wallet."
           }
         }
       ]
@@ -1841,6 +2078,62 @@
             "header": [],
             "url": "{{baseUrl}}/api/v1/transactions/history"
           }
+        },
+        {
+          "name": "Search",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/transactions/search?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transactions",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "30",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Every filter is optional."
+          }
+        },
+        {
+          "name": "Receipt",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/transactions/{{transactionId}}",
+            "description": ""
+          }
         }
       ]
     },
@@ -2556,6 +2849,448 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/v1/wallet/flutterwave/account"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Privacy",
+      "item": [
+        {
+          "name": "Export",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/privacy/export",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Internal",
+      "item": [
+        {
+          "name": "Reset",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Internal-Api-Key",
+                "value": "{{internalApiKey}}"
+              }
+            ],
+            "url": "{{baseUrl}}/internal/settings",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Service to service call. Send the internal API key."
+          }
+        },
+        {
+          "name": "Update",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Internal-Api-Key",
+                "value": "{{internalApiKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/internal/settings",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Service to service call. Send the internal API key."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Limits",
+      "item": [
+        {
+          "name": "Get",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/limits",
+            "description": ""
+          }
+        },
+        {
+          "name": "Set",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/wallet/limits",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dailyUsd\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Body: {\"dailyUsd\": 300}."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/notifications",
+            "description": ""
+          }
+        },
+        {
+          "name": "Read all",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/notifications/read-all",
+            "description": ""
+          }
+        },
+        {
+          "name": "Unread",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/notifications/unread",
+            "description": "Just the number, so a screen can show a badge without loading the list."
+          }
+        },
+        {
+          "name": "Read",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/notifications/{{notificationId}}/read",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Org owner",
+      "item": [
+        {
+          "name": "Check",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/wallet/org-owner/check",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"string\",\n  \"number\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payees",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/payees",
+            "description": ""
+          }
+        },
+        {
+          "name": "Add",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/wallet/payees",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"details\": \"string\",\n  \"name\": \"Jane Wanjiru\",\n  \"provider\": \"MPESA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Body: {\"name\": \"Mum\", \"provider\": \"WALLET\", \"details\": {\"email\": \"mum@example.com\"}}."
+          }
+        },
+        {
+          "name": "Remove",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/payees/{{payeeId}}",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Requests",
+      "item": [
+        {
+          "name": "Mine",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/requests",
+            "description": "The requests you made, and the open ones made for you."
+          }
+        },
+        {
+          "name": "Create",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/wallet/requests",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"string\",\n  \"payerEmail\": \"string\",\n  \"payerUserId\": \"{{payerUserId}}\",\n  \"note\": \"Hello from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Body: {\"amount\": 12.5, \"note\": \"Dinner\", \"payerEmail\": \"optional@example.com\"}."
+          }
+        },
+        {
+          "name": "Lookup",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/requests/public/{{code}}",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Open to anyone holding the code. No sign-in needed."
+          }
+        },
+        {
+          "name": "Pay",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/requests/{{code}}/pay",
+            "description": ""
+          }
+        },
+        {
+          "name": "Cancel",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/requests/{{requestId}}/cancel",
+            "description": ""
+          }
+        },
+        {
+          "name": "Decline",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/requests/{{requestId}}/decline",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "People",
+      "item": [
+        {
+          "name": "Resolve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/wallet/people/resolve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userIds\": \"{{userIdsId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Body: {\"userIds\": [\"...\", \"...\"]}."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Providers",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/providers",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Topups",
+      "item": [
+        {
+          "name": "List",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/topups",
+            "description": ""
+          }
+        },
+        {
+          "name": "Create",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/wallet/topups",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"string\",\n  \"frequency\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Body: {\"amount\": 20, \"frequency\": \"WEEKLY\"}."
+          }
+        },
+        {
+          "name": "Remove",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/topups/{{topupId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "Pause",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/topups/{{topupId}}/pause",
+            "description": ""
+          }
+        },
+        {
+          "name": "Resume",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/topups/{{topupId}}/resume",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Quote",
+      "item": [
+        {
+          "name": "Quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/wallet/quote",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"string\",\n  \"type\": \"string\",\n  \"provider\": \"MPESA\",\n  \"currency\": \"KES\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "What a deposit, withdrawal or transfer will cost and deliver."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Statement",
+      "item": [
+        {
+          "name": "Export",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/wallet/statement/export",
+            "description": "The statement and the same statement as a spreadsheet file's text, ready to be saved as statement.csv."
           }
         }
       ]

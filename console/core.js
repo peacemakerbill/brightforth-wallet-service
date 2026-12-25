@@ -61,12 +61,12 @@ function toast(msg) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
 }
 // A dialog in the page, in place of the browser's own prompt and alert boxes. Resolves with the typed values, or null when closed.
-function dialog(title, {text = '', fields = [], pre = null, ok = 'Continue', cancel = 'Cancel'} = {}) {
+function dialog(title, {text = '', fields = [], pre = null, ok = 'Continue', cancel = 'Cancel', extra = null} = {}) {
   return new Promise(resolve => {
     let m;
     const onKey = e => { if (e.key === 'Escape') close(null); };
     const close = v => { document.removeEventListener('keydown', onKey); m.remove(); resolve(v); };
-    const f = h('form', {class: 'sheet'}, h('h3', {}, title), text ? h('p', {class: 'muted'}, text) : null, pre ? h('pre', {}, pre) : null, fields.map(field),
+    const f = h('form', {class: 'sheet'}, h('h3', {}, title), text ? h('p', {class: 'muted'}, text) : null, pre ? h('pre', {}, pre) : null, fields.map(field), extra,
       h('div', {class: 'row'}, h('button', {class: 'btn', type: 'submit'}, ok),
         cancel ? h('button', {class: 'btn alt', type: 'button', onclick: () => close(null)}, cancel) : null));
     f.addEventListener('submit', ev => { ev.preventDefault(); close(Object.fromEntries(new FormData(f))); });
@@ -76,8 +76,8 @@ function dialog(title, {text = '', fields = [], pre = null, ok = 'Continue', can
     (f.querySelector('input, select, textarea') || f.querySelector('button')).focus();
   });
 }
-async function askOne(title, label, {text = '', type = 'text', ok = 'Continue'} = {}) {
-  const v = await dialog(title, {text, fields: [{name: 'value', label, type}], ok});
+async function askOne(title, label, {text = '', type = 'text', ok = 'Continue', value = ''} = {}) {
+  const v = await dialog(title, {text, fields: [{name: 'value', label, type, value}], ok});
   const x = v && v.value.trim();
   return x ? x : null;
 }
@@ -97,8 +97,9 @@ async function api(svc, method, path, body, headers = {}) {
   let r;
   try {
     await freshToken();
-    r = await fetch(full, {method, body: body === undefined ? undefined : JSON.stringify(body), headers: {
-      ...(body === undefined ? {} : {'Content-Type': 'application/json'}),
+    const form = typeof FormData !== 'undefined' && body instanceof FormData;
+    r = await fetch(full, {method, body: body === undefined ? undefined : form ? body : JSON.stringify(body), headers: {
+      ...(body === undefined || form ? {} : {'Content-Type': 'application/json'}),
       ...(store.token ? {Authorization: 'Bearer ' + store.token} : {}), ...headers}});
   } catch (e) {
     logCall(method, full, 0, body, String(e));
@@ -205,14 +206,152 @@ async function socialReturn() {
   await attempt(async () => { done = await socialFinish({verifier, ticket}); });
   return done;
 }
-function socialButtons() {
-  const box = h('div', {});
-  api('auth', 'GET', '/api/v1/auth/social/providers').then(list => {
-    box.replaceChildren(...(list.length
-      ? [h('h4', {}, 'Sign up or sign in with'), h('div', {class: 'row'}, list.map(x => btn(SOCIAL_NAMES[x] || x, () => socialStart(x), 'alt')))]
-      : [h('p', {class: 'muted'}, 'No social sign-in is set up yet. Add a provider\'s keys to the auth service .env file, as its README describes.')]));
-  }).catch(() => {});
+const SOCIAL_ORDER = ['google', 'github', 'facebook', 'apple'];
+function socialButtons(title = 'Or sign in with') {
+  const box = h('div', {class: 'card social'});
+  const draw = ready => {
+    const names = [...SOCIAL_ORDER, ...(ready || []).filter(x => !SOCIAL_ORDER.includes(x))];
+    box.replaceChildren(h('h4', {}, title),
+      h('div', {class: 'row'}, names.map(x => {
+        const on = ready && ready.includes(x);
+        const b = btn(SOCIAL_NAMES[x] || x, () => socialStart(x), 'alt');
+        if (!on) { b.disabled = true; b.title = ready ? 'Not set up on the auth service yet' : 'Checking the auth service'; }
+        return b;
+      })),
+      h('p', {class: 'muted'}, ready === null ? 'The auth service on port 9101 did not answer, so social sign-in cannot start. Start it and reload this page.'
+        : ready && ready.length ? 'Signing in with a provider creates your account the first time, so this is also how you sign up.'
+        : 'None of these providers is configured yet. Add a provider\'s client ID and secret to the auth service .env file, as its README describes, and restart it.'));
+  };
+  draw(undefined);
+  api('auth', 'GET', '/api/v1/auth/social/providers').then(draw).catch(() => draw(null));
   return box;
+}
+
+/* Emoji for typing and reacting: a grid to pick from, and a box that takes any emoji typed or pasted from the system picker. */
+const EMOJI_SET = ['\u{1F600}', '\u{1F603}', '\u{1F604}', '\u{1F601}', '\u{1F606}', '\u{1F605}', '\u{1F602}', '\u{1F923}', '\u{1F642}', '\u{1F609}', '\u{1F60A}', '\u{1F607}', '\u{1F60D}', '\u{1F618}', '\u{1F60B}', '\u{1F61C}',
+  '\u{1F914}', '\u{1F610}', '\u{1F644}', '\u{1F62E}', '\u{1F62D}', '\u{1F622}', '\u{1F620}', '\u{1F621}', '\u{1F44D}', '\u{1F44E}', '\u{1F44F}', '\u{1F64C}', '\u{1F64F}', '\u{1F4AA}', '\u{1F44B}', '\u{1F91D}',
+  '\u2764\uFE0F', '\u{1F494}', '\u{1F525}', '\u2728', '\u{1F389}', '\u{1F680}', '\u{1F4A1}', '\u2705', '\u274C', '\u2B50', '\u{1F4B0}', '\u{1F381}', '\u{1F31F}', '\u{1F4AF}', '\u{1F440}', '\u{1F44C}'];
+const QUICK = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}', '\u{1F525}', '\u{1F389}'];
+function pickEmoji(title = 'Emoji') {
+  return new Promise(resolve => {
+    let m;
+    const close = v => { m.remove(); resolve(v); };
+    const any = h('input', {placeholder: 'Or type or paste any emoji', maxlength: '16', style: 'flex:1'});
+    const grid = h('div', {class: 'emojis'}, EMOJI_SET.map(e => h('button', {type: 'button', class: 'emoji', onclick: () => close(e)}, e)));
+    const use = h('button', {class: 'btn', type: 'button', onclick: () => { const v = any.value.trim(); if (v) close(v); }}, 'Use');
+    any.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); use.click(); } });
+    m = h('div', {class: 'modal', onclick: ev => { if (ev.target === m) close(null); }},
+      h('div', {class: 'sheet'}, h('h3', {}, title), grid, h('div', {class: 'row'}, any, use), h('div', {class: 'row'}, h('button', {class: 'btn alt', type: 'button', onclick: () => close(null)}, 'Cancel'))));
+    document.body.append(m);
+    any.focus();
+  });
+}
+/** A button that puts an emoji into a text box at the cursor. */
+function emojiButton(input) {
+  return h('button', {class: 'btn alt', type: 'button', onclick: async () => {
+    const e = await pickEmoji('Add an emoji');
+    if (!e) return;
+    const a = input.selectionStart ?? input.value.length, b = input.selectionEnd ?? a;
+    input.value = input.value.slice(0, a) + e + input.value.slice(b);
+    input.focus();
+    input.setSelectionRange(a + e.length, a + e.length);
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+  }}, 'Emoji');
+}
+/** Adds the Emoji button to a form made by form(), next to the submit button. */
+function withEmoji(f, name) {
+  const input = f.querySelector(`[name="${name}"]`), row = f.querySelector('.row');
+  if (input && row) row.append(emojiButton(input));
+  return f;
+}
+/** True when a text is only one to three emoji, so it can be shown large. */
+function emojiOnly(t) {
+  const s = (t || '').trim();
+  if (!s || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s) || !/^[\p{Extended_Pictographic}\p{Emoji_Component}\s]+$/u.test(s)) return false;
+  const n = typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter().segment(s.replace(/\s+/g, ''))].length : 1;
+  return n <= 3;
+}
+const mediaUrl = u => !u ? '' : /^(https?:|data:)/.test(u) ? u : url('social', u);
+/** A round picture, or the first letter of the name when there is no picture. */
+function avatarEl(p, size = 40) {
+  const name = (p && (p.name || p.displayName || p.senderName || p.username)) || '?';
+  const src = p && (p.profilePictureUrl || p.avatarUrl || p.senderProfilePic || p.authorAvatar);
+  const s = `width:${size}px;height:${size}px`;
+  return src ? h('img', {class: 'av', src: mediaUrl(src), alt: '', style: s})
+    : h('span', {class: 'av', 'aria-hidden': 'true', style: s + `;font-size:${Math.round(size * 0.42)}px`}, String(name).trim().charAt(0).toUpperCase() || '?');
+}
+
+/* The API tab: every endpoint of this service, with a sample request you can change and send, and the answer under it. */
+const WRITES = /^(POST|PUT|PATCH|DELETE)$/;
+const RISKY = /\/(refund|release|credit|debit|reversal|payout|payouts|disburse|purge|erase|erasure)\b/i;
+const ACCESS_NOTE = {public: 'No sign-in needed', internal: 'Service to service, needs the internal API key', 'signed in': 'Any signed-in account'};
+function endpointCard(svc, e) {
+  const inputs = {};
+  const own = n => (n === 'userId' || n === 'ownerId') ? (store.user?.id || '') : '';
+  const field_ = (key, label, value, hint) => { const i = h('input', {placeholder: hint || '', value: value || ''}); inputs[key] = i; return h('label', {}, label, i); };
+  const vars = [...e.p.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
+  const fields = [
+    ...vars.map(v => field_('v:' + v, 'Path: ' + v, own(v))),
+    ...e.q.map(([n, opt, def]) => field_('q:' + n, 'Query: ' + n + (opt ? ' (optional)' : ''), def || '')),
+    ...(e.a === 'internal' ? [field_('key', 'Internal API key', '', 'The INTERNAL_API_KEY from the .env files')] : [])];
+  const bodyBox = e.b != null ? h('textarea', {style: 'min-height:130px;font:13px/1.5 var(--mono)'}) : null;
+  if (bodyBox) bodyBox.value = JSON.stringify(e.b, null, 2).replaceAll('{{userId}}', store.user?.id || '<userId>').replace(/\{\{(\w+)\}\}/g, '<$1>');
+  const file = e.f.length ? h('input', {type: 'file'}) : null;
+  const out = h('div', {});
+  const send = async () => {
+    let path = e.p.replace(/\{(\w+)\}/g, (_, v) => encodeURIComponent((inputs['v:' + v].value || '').trim() || v));
+    const qs = e.q.map(([n]) => [n, inputs['q:' + n].value.trim()]).filter(([, v]) => v !== '');
+    if (qs.length) path += '?' + qs.map(([n, v]) => encodeURIComponent(n) + '=' + encodeURIComponent(v)).join('&');
+    if (e.m === 'DELETE' || RISKY.test(e.p)) {
+      const ok = await dialog('Send ' + e.m + '?', {text: 'This changes data on the ' + svc + ' service.', pre: e.m + ' ' + path, ok: 'Send'});
+      if (!ok) return;
+    }
+    const headers = inputs.key && inputs.key.value.trim() ? {'X-Internal-Api-Key': inputs.key.value.trim()} : {};
+    let body;
+    if (file) { body = new FormData(); if (file.files[0]) body.append(e.f[0], file.files[0]); }
+    else if (bodyBox && bodyBox.value.trim()) {
+      try { body = JSON.parse(bodyBox.value); } catch { throw new Error('The body is not valid JSON'); }
+    } else if (WRITES.test(e.m)) body = {};
+    out.replaceChildren(h('p', {class: 'muted'}, 'Sending...'));
+    const t0 = performance.now();
+    const took = () => Math.round(performance.now() - t0) + ' ms';
+    try {
+      const r = await confirmed(extra => api(svc, e.m, path, body, {...headers, ...extra}));
+      out.replaceChildren(h('p', {}, h('span', {class: 'ok'}, 'Done'), ' ', h('span', {class: 'muted'}, took())), h('pre', {class: 'answer'}, r == null ? '(empty answer)' : (typeof r === 'string' ? r : JSON.stringify(r, null, 2)).slice(0, 20000)));
+    } catch (err) {
+      out.replaceChildren(h('p', {}, h('span', {class: 'bad'}, err.status ? 'Error ' + err.status : 'Not sent'), ' ', h('span', {class: 'muted'}, took())),
+        h('pre', {class: 'answer'}, err.body ? JSON.stringify(err.body, null, 2) : err.message));
+    }
+  };
+  const go = h('button', {class: 'btn', type: 'button'}, 'Send');
+  go.addEventListener('click', async () => { go.disabled = true; await attempt(send); go.disabled = false; });
+  const access = ACCESS_NOTE[e.a] || 'Needs the role: ' + e.a;
+  return h('details', {class: 'ep'},
+    h('summary', {}, h('span', {class: 'm ' + e.m}, e.m), h('code', {}, e.p), e.a !== 'signed in' ? h('span', {class: 'pill'}, e.a) : null),
+    h('div', {class: 'epbody'}, h('p', {class: 'muted'}, (e.d ? e.d + ' ' : '') + access + '.'),
+      fields.length ? h('div', {class: 'grid'}, fields) : null,
+      file ? h('label', {}, 'File (' + e.f[0] + ')', file) : null,
+      bodyBox ? h('label', {}, 'Body (JSON)', bodyBox) : null,
+      h('div', {class: 'row'}, go), out));
+}
+function explorerTab(svc, endpoints) {
+  return {title: 'All endpoints', dev: true, sub: `Every endpoint of this service, ${endpoints.length} in all, taken from its controllers. Open one, change the values and send it. The answer shows under the request and in the traffic panel.`,
+    render: () => {
+      const search = h('input', {type: 'search', placeholder: 'Search by path, method, role or words', 'aria-label': 'Search endpoints'});
+      const list = h('div', {});
+      const draw = () => {
+        const q = search.value.trim().toLowerCase();
+        const rows = endpoints.filter(e => !q || `${e.m} ${e.p} ${e.d} ${e.g} ${e.a}`.toLowerCase().includes(q));
+        const groups = new Map();
+        for (const e of rows) { if (!groups.has(e.g)) groups.set(e.g, []); groups.get(e.g).push(e); }
+        list.replaceChildren(...(rows.length
+          ? [...groups].map(([g, es]) => h('details', {class: 'card grp', open: q ? '' : null}, h('summary', {}, h('b', {}, g), h('span', {class: 'count'}, String(es.length))), ...es.map(e => endpointCard(svc, e))))
+          : [empty('Nothing matches that search.')]));
+      };
+      search.addEventListener('input', draw);
+      draw();
+      return [h('div', {class: 'card'}, search), list];
+    }};
 }
 
 let TABS = [], current = 0, cleanup = null;
@@ -232,7 +371,8 @@ function renderNav() {
   const nav = document.getElementById('nav');
   const tabs = visibleTabs();
   const item = (t, i) => h('button', {class: i === current ? 'on' : '', onclick: () => show(i)}, t.title);
-  nav.replaceChildren(...tabs.flatMap((t, i) => t.admin && !tabs[i - 1]?.admin ? [h('h4', {}, 'Admin'), item(t, i)] : [item(t, i)]));
+  const section = t => t.dev ? 'Developer' : t.admin ? 'Admin' : '';
+  nav.replaceChildren(...tabs.flatMap((t, i) => section(t) && section(t) !== section(tabs[i - 1] || {}) ? [h('h4', {}, section(t)), item(t, i)] : [item(t, i)]));
   const who = document.getElementById('who');
   who.replaceChildren(h('span', {}, store.user.name), h('span', {class: 'pill'}, store.user.role), btn('Sign out', signOut, 'alt'));
 }
@@ -321,10 +461,10 @@ function loginScreen(start) {
       if (email) toast((await api('auth', 'POST', '/api/v1/auth/activation/resend', {email})).message);
     }, 'alt')),
     h('div', {class: 'row'}, btn('Sign in with a passkey', () => passkeySignIn(start), 'alt')),
-    ...(window.signedOutExtras ? window.signedOutExtras(start) : [createAccount(start)]));
+    ...(window.signedOutExtras ? window.signedOutExtras(start) : [createAccount(start)]), socialButtons('Or sign up with'));
 }
 async function boot(service, tabs) {
-  TABS = tabs;
+  TABS = [...tabs.filter(t => !t.admin && !t.dev), ...tabs.filter(t => t.admin && !t.dev), ...tabs.filter(t => t.dev)];
   document.getElementById('service').textContent = (service === 'ai' ? 'AI' : service) + ' console';
   document.title = service + ' console | Brightforth';
   document.getElementById('links').replaceChildren(...Object.keys(PORTS).flatMap(s => [h('a', {href: consoleUrl(s)}, s === 'ai' ? 'AI' : s)]));

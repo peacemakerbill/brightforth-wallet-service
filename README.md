@@ -16,6 +16,7 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 - [Configuration](#configuration)
 - [Providers](#providers)
 - [API](#api)
+- [The console and Postman](#the-console-and-postman)
 - [Project layout](#project-layout)
 - [Testing](#testing)
 - [Deployment](#deployment)
@@ -347,7 +348,7 @@ Safaricom refuses a callback address that contains the word `mpesa` for STK push
 
 ## API
 
-Every route is listed in [docs/api.md](docs/api.md). A Postman collection is in [`postman/`](postman/). The routes you will use most:
+All 173 routes are in [docs/api.md](docs/api.md), with who may call each one and the fields of its request body. Each can also be tried from the **All endpoints** tab of the [console](#the-console-and-postman), and a Postman collection with a request for every route is in [`postman/`](postman/). The routes you will use most:
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -374,6 +375,30 @@ Every route is listed in [docs/api.md](docs/api.md). A Postman collection is in 
 | `GET` | `/api/v1/admin/reconciliation/pending` | Payments waiting for a decision (finance) |
 
 `/internal` routes are for other Brightforth services and carry the shared key. The funding service uses `/internal/ledger/contribute`, `settle`, `release` and `refund`, in whole cents.
+
+## The console and Postman
+
+There are two ways to try this service without the app.
+
+### The console
+
+The console is a small web page that talks to the service the way the app does. `./dev.sh start` serves it on its own at **http://localhost:9205**, and the service serves the same files at **http://localhost:9105/console** unless `CONSOLE_ENABLED=false`. It is for development only. Do not publish it.
+
+**Signing in and signing up.** The first page offers an email or username with a password, a passkey, and a social account. Google, GitHub, Facebook and Apple are always listed, once under sign in and once under create an account, so the same four buttons are there on every console. A provider can be clicked when its client ID and secret are in the auth service `.env` and the administrator has switched it on. Until then its button is greyed out and says why. Signing in with a provider for the first time creates the account, so it is also the way to sign up. If the auth service on port 9101 is not running, the page says so.
+
+**Tabs.** Balance, Deposit, Deposits, Withdraw, Withdrawals, Send money, History, Providers, Cards, Recipients, Requests, Top-ups, Limits, Notifications, Finance summary, Alerts, Wallets, Adjustments, Gateway balances, To reconcile, Platform and Creditor payouts.
+
+**All endpoints.** The last tab, under the Developer heading, lists every route of this service (173 in all), grouped by area and searchable. Each route shows who may call it, then a form with its path values, query parameters, a sample JSON body or a file picker, and a Send button. The answer appears under the form and in the traffic panel on the right. Deleting and money-moving routes ask first. Routes that need the internal API key have a field for it. Nothing is saved in the page; the list is generated from the controllers when the console is built.
+
+### Postman
+
+[`postman/Brightforth-Wallet.postman_collection.json`](postman/Brightforth-Wallet.postman_collection.json) holds a request for every route of the service, in folders that follow the paths. Import it, then:
+
+1. Open the collection variables. Set `email` and `password` to an account that exists. `baseUrl` is `http://localhost:9105` and `authUrl` is `http://localhost:9101`.
+2. Run **Login (run this first)**. Its test script stores `token` and `userId` for the other requests.
+3. Call anything. A request's description says who may call it. Admin requests need an account with that role.
+
+Path values such as `{{postId}}` are collection variables too: fill them in from earlier answers. Keep `internalApiKey` in your own copy of the collection and never commit it.
 
 ## Project layout
 
