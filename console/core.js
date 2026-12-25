@@ -526,6 +526,141 @@ async function sure(title, text, ok = 'Continue') {
   return !!(await dialog(title, {text, ok}));
 }
 
+/* The profile, as one screen like the app's: cover and picture, name, headline, numbers, and Posts, About and Settings. Editing opens inside it. */
+const PROFILE_TAB = {value: 'posts'};
+function pickFile(accept) {
+  return new Promise(resolve => {
+    const i = h('input', {type: 'file', accept});
+    i.addEventListener('change', () => resolve(i.files[0] || null));
+    i.addEventListener('cancel', () => resolve(null));
+    i.click();
+  });
+}
+/** Uploads a picture to the social service and returns the path the profile stores. */
+async function uploadPicture(file) {
+  if (!file) return null;
+  if (file.size > 5 * 1024 * 1024) throw new Error('That picture is bigger than 5 MB');
+  const fd = new FormData();
+  fd.append('file', file);
+  const r = await api('social', 'POST', '/api/v1/media', fd);
+  return '/api/v1/media/' + r.id;
+}
+async function profilePage() {
+  const me = store.user = await api('auth', 'GET', '/api/v1/auth/me');
+  let social = null, posts = [], stars = [], note = '';
+  try {
+    social = await api('social', 'GET', `/api/v1/profiles/${me.id}`);
+    posts = await api('social', 'GET', `/api/v1/users/${me.id}/posts?page=0`);
+    try { stars = (await api('social', 'GET', `/api/v1/reviews/${me.id}`)).map(x => Number(x.stars) || 0); } catch { stars = []; }
+  } catch (e) {
+    note = 'The social service did not answer, so the picture, headline and posts are not shown. ' + e.message;
+  }
+  const p = social?.profile || {};
+  const saveProfile = changes => api('social', 'PUT', '/api/v1/profiles/me', {headline: p.headline || '', bio: p.bio || '', location: p.location || '', avatarUrl: p.avatarUrl || '', skills: p.skills || [], ...changes});
+  const done = msg => { toast(msg); refresh(); };
+
+  const changePicture = async () => {
+    const path = await uploadPicture(await pickFile('image/*'));
+    if (!path) return;
+    await saveProfile({avatarUrl: path});
+    done('Your picture is updated');
+  };
+  const changeCover = async () => {
+    const path = await uploadPicture(await pickFile('image/*'));
+    if (!path) return;
+    await api('social', 'PUT', '/api/v1/profiles/me/cover', {coverUrl: path});
+    done('Your cover photo is updated');
+  };
+  const editPublic = async () => {
+    const v = await dialog('Edit profile', {text: 'What other people see on your profile.', ok: 'Save', fields: [
+      {name: 'headline', label: 'Headline', value: p.headline || ''}, {name: 'location', label: 'Location', value: p.location || ''},
+      {name: 'skills', label: 'Skills, separated by commas', value: (p.skills || []).join(', ')}, {name: 'bio', label: 'About you', type: 'textarea', value: p.bio || ''}]});
+    if (!v) return;
+    await saveProfile({headline: v.headline.trim(), location: v.location.trim(), bio: v.bio.trim(), skills: list(v.skills)});
+    done('Saved');
+  };
+  const editDetails = async () => {
+    const fields = [
+      {name: 'firstName', label: 'First name', value: me.firstName}, {name: 'middleName', label: 'Middle name (optional)', value: me.middleName},
+      {name: 'lastName', label: 'Last name', value: me.lastName}, {name: 'dateOfBirth', label: 'Date of birth (optional)', type: 'date', value: me.dateOfBirth},
+      {name: 'phone', label: 'Phone', hint: '254712345678', value: me.phone}, {name: 'country', label: 'Country code', value: me.country || 'KE'},
+      {name: 'address1', label: 'Address line 1', value: me.address1}, {name: 'address2', label: 'Address line 2 (optional)', value: me.address2},
+      {name: 'city', label: 'City or town', value: me.city}, {name: 'region', label: 'County, state or province', value: me.region},
+      {name: 'postalCode', label: 'Postal code (optional)', value: me.postalCode}];
+    const v = await dialog('My details', {text: 'Name and date of birth lock once your identity check is submitted.', ok: 'Save',
+      extra: h('div', {class: 'grid2'}, fields.map(field))});
+    if (!v) return;
+    await confirmed(async hd => { store.user = await api('auth', 'PUT', '/api/v1/auth/me', v, hd); });
+    renderNav();
+    done('Saved');
+  };
+  const rename = async () => {
+    const v = await dialog('Change username', {text: `Your username is @${me.username} now. After you change it, @${me.username} can be taken by someone else. You can change it once a day.`,
+      ok: 'Update username', fields: [{name: 'username', label: 'New username', value: me.username || ''}]});
+    if (!v) return;
+    const name = v.username.trim().replace(/^@/, '');
+    if (!name || name === me.username) return;
+    const r = await api('auth', 'GET', '/api/v1/auth/username/check?name=' + encodeURIComponent(name));
+    if (r.available !== true) throw new Error(r.reason || 'That username cannot be used');
+    await api('auth', 'PUT', '/api/v1/auth/username', {username: name});
+    done('Your username is now @' + name);
+  };
+
+  const cover = h('div', {class: 'cover'}, btn('Change cover', changeCover, 'alt tiny'));
+  if (p.coverUrl) cover.style.backgroundImage = 'url("' + mediaUrl(p.coverUrl).replace(/"/g, '%22') + '")';
+  const average = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : null;
+  const stat = (label, n) => h('div', {class: 'stat'}, h('b', {}, n == null ? '0' : String(n)), h('span', {}, label));
+  const avatarButton = h('button', {class: 'pavatar', type: 'button', title: 'Change picture', onclick: () => attempt(changePicture)},
+    avatarEl({name: me.name, profilePictureUrl: p.avatarUrl}, 104), h('span', {class: 'cam'}, 'Change'));
+  const header = h('div', {class: 'card phead'}, cover, h('div', {class: 'pbody'}, avatarButton,
+    h('h3', {}, me.name), h('div', {class: 'muted'}, me.username ? '@' + me.username : ''),
+    p.headline ? h('p', {class: 'headline'}, p.headline) : null,
+    p.bio ? h('p', {class: 'text'}, p.bio) : null,
+    p.location ? h('div', {class: 'muted'}, p.location) : null,
+    (p.skills || []).length ? h('div', {class: 'skills'}, p.skills.map(s => h('span', {class: 'pill role'}, s))) : null,
+    average == null ? null : h('div', {class: 'muted'}, `${'\u2605'.repeat(Math.round(average))}${'\u2606'.repeat(5 - Math.round(average))}  ${average.toFixed(1)} from ${stars.length} ${stars.length === 1 ? 'review' : 'reviews'}`),
+    h('div', {class: 'stats'}, stat('Posts', social?.posts), stat('Followers', social?.followers), stat('Following', social?.following), stat('Likes', social?.likes)),
+    h('div', {class: 'chips'}, me.email ? chip('Email', me.email) : null, chip('Identity', me.kycStatus || 'NONE'), chip('Sponsor', me.sponsorStatus || 'NONE'),
+      me.activationRequired ? badge('Not activated yet', 'warn') : null),
+    h('div', {class: 'row'}, btn('Edit profile', editPublic), btn('My details', editDetails, 'alt'), btn('Change username', rename, 'alt'))));
+
+  const tabsBar = h('div', {class: 'pilltabs', role: 'tablist'});
+  const body = h('div', {});
+  const go = title => { const i = visibleTabs().findIndex(t => t.title === title); if (i >= 0) show(i); };
+  const have = title => visibleTabs().some(t => t.title === title);
+  const draw = () => {
+    tabsBar.replaceChildren(...[['posts', 'Posts'], ['about', 'About'], ['settings', 'Settings']].map(([k, t]) =>
+      h('button', {type: 'button', role: 'tab', class: PROFILE_TAB.value === k ? 'on' : '', onclick: () => { PROFILE_TAB.value = k; draw(); }}, t)));
+    const section = (title, pairs) => h('div', {class: 'card'}, h('h3', {}, title), facts(pairs.map(([k, v]) => [k, v || 'Not added yet'])));
+    if (PROFILE_TAB.value === 'posts') {
+      body.replaceChildren(posts.length ? h('div', {class: 'pgrid'}, posts.map(x => {
+        const tile = h('button', {class: 'ptile', type: 'button', onclick: () => attempt(() => dialog(x.kind || 'Post', {text: stamp(x.createdAt), ok: 'Close', cancel: null,
+          extra: h('div', {}, h('p', {class: 'text'}, x.text || ''), h('p', {class: 'muted'}, `${x.likes ?? 0} likes, ${x.comments ?? 0} comments`))}))});
+        const first = (x.media || [])[0];
+        if (first) { const img = h('img', {src: url('social', '/api/v1/media/' + first), alt: ''}); img.addEventListener('error', () => img.remove()); tile.append(img); }
+        tile.append(h('span', {class: 'cap'}, x.text || ''));
+        return tile;
+      })) : empty('Your posts will show here. Share what you are working on from the Feed.'));
+    } else if (PROFILE_TAB.value === 'about') {
+      body.replaceChildren(
+        section('Personal details', [['First name', me.firstName], ['Middle name', me.middleName], ['Last name', me.lastName], ['Date of birth', me.dateOfBirth]]),
+        section('Contact', [['Email', me.email], ['Phone', me.phone]]),
+        section('Location', [['Country', me.country], ['Address line 1', me.address1], ['Address line 2', me.address2], ['City or town', me.city], ['County, state or province', me.region], ['Postal code', me.postalCode]]),
+        section('Account', [['Username', me.username], ['User ID', me.id]]));
+    } else {
+      const rows = [['Edit my details', 'Name, phone and address.', editDetails], ['Edit profile', 'Headline, location, skills and about you.', editPublic], ['Change username', 'Once a day.', rename]];
+      for (const [title, sub] of [['Verify identity', 'Submit a document for review.'], ['Become a sponsor', 'Needs a verified identity.'], ['Change password', 'Signs out your other devices.'],
+        ['Security', 'Verification, one-time codes and two-factor.'], ['My devices', 'Where you are signed in.'], ['Passkeys', 'Sign in with your device.'], ['My data', 'Download or erase what we hold.']]) {
+        if (have(title)) rows.push([title, sub, () => go(title)]);
+      }
+      if (!have('Security')) rows.push(['Security and password', 'Open the Auth console.', () => { window.location.href = consoleUrl('auth'); }]);
+      body.replaceChildren(h('div', {class: 'rows'}, rows.map(([title, sub, fn]) => item({title, sub, onclick: () => attempt(fn)}))));
+    }
+  };
+  draw();
+  return [note ? h('div', {class: 'card muted'}, note) : null, header, tabsBar, body].filter(Boolean);
+}
+
 /* The API tab: every endpoint of this service, with a sample request you can change and send, and the answer under it. */
 const WRITES = /^(POST|PUT|PATCH|DELETE)$/;
 const RISKY = /\/(refund|release|credit|debit|reversal|payout|payouts|disburse|purge|erase|erasure)\b/i;
