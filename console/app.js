@@ -9,7 +9,7 @@ const rowCard = r => h('div', {class: 'card'}, h('span', {class: 'pill'}, r.stat
   h('div', {class: 'muted'}, [r.provider, r.type, r.description, r.reference].filter(Boolean).join('  ') + (r.createdAt ? '  ' + new Date(r.createdAt).toLocaleString() : '')));
 const history = async (path, none) => { const rows = data(await api('wallet', 'GET', path)) || []; return rows.length ? rows.map(rowCard) : [empty(none)]; };
 
-const walletCard = w => h('div', {class: 'card'}, h('b', {}, w.accountNumber), ' ', w.frozen || w.isFrozen ? h('span', {class: 'pill'}, 'Frozen') : false,
+const walletCard = w => h('div', {class: 'card'}, h('b', {}, w.accountNumber), ' ', w.frozen || w.isFrozen ? badge('Frozen', 'stop') : false,
   h('div', {class: 'muted'}, 'Balance ' + money(w.balance, 'USD') + '   User id ' + w.userId),
   h('div', {class: 'row'},
     btn('Add money', () => adjust(w, 'CREDIT'), 'alt'),
@@ -228,7 +228,7 @@ boot('wallet', [
   }},
   {title: 'Alerts', admin: true, roles: ['FINANCE'], sub: 'What needs a decision first: stuck payments, balance changes waiting for a second person, frozen wallets and failed provider checks.', render: async () => {
     const list = data(await api('wallet', 'GET', '/api/v1/admin/wallet/alerts')) || [];
-    return list.length ? list.map(a => h('div', {class: 'card'}, h('span', {class: 'pill'}, a.severity), ' ', h('b', {}, a.title), h('div', {class: 'muted'}, a.detail))) : [empty('Nothing needs attention.')];
+    return list.length ? finder(list.map(a => item({title: a.title, badges: [badge(a.severity)], sub: a.detail})), 'Search alerts') : [empty('Nothing needs attention.')];
   }},
   {title: 'Wallets', admin: true, roles: ['FINANCE'], sub: 'Find a wallet by email or user id. Freeze it, or ask for its balance to be changed. A different staff member approves the change under Adjustments.', render: async () => {
     const found = WALLET_QUERY.length >= 3 ? data(await api('wallet', 'GET', '/api/v1/admin/wallet/wallets/search?query=' + encodeURIComponent(WALLET_QUERY))) || [] : [];
@@ -237,11 +237,10 @@ boot('wallet', [
   }},
   {title: 'Adjustments', admin: true, roles: ['FINANCE'], sub: 'Balance changes wait here for a second person. You cannot approve your own request.', render: async () => {
     const list = data(await api('wallet', 'GET', '/api/v1/admin/wallet/adjustment-requests?status=ALL')) || [];
-    return list.length ? list.map(r => h('div', {class: 'card'},
-      h('span', {class: 'pill'}, r.status), ' ', h('b', {}, (r.type === 'CREDIT' ? 'Add ' : 'Take ') + money(r.amount, 'USD') + (r.type === 'CREDIT' ? ' to ' : ' from ') + r.accountNumber),
-      h('div', {}, r.reason),
-      h('div', {class: 'muted'}, 'Asked by ' + r.requestedBy + ', ' + when(r.createdAt) + (r.decidedBy ? '. ' + r.status + ' by ' + r.decidedBy : '') + (r.decisionNote ? '. ' + r.decisionNote : '')),
-      r.status === 'PENDING' ? h('div', {class: 'row'},
+    return list.length ? finder(list.map(r => item({
+      title: (r.type === 'CREDIT' ? 'Add ' : 'Take ') + money(r.amount, 'USD') + (r.type === 'CREDIT' ? ' to ' : ' from ') + r.accountNumber, badges: [badge(r.status)],
+      sub: r.reason + '\nAsked by ' + r.requestedBy + ', ' + when(r.createdAt) + (r.decidedBy ? '. ' + r.status + ' by ' + r.decidedBy : '') + (r.decisionNote ? '. ' + r.decisionNote : ''),
+      trailing: r.status === 'PENDING' ? h('div', {class: 'acts'},
         btn('Approve', async () => {
           await confirmed(h => api('wallet', 'POST', '/api/v1/admin/wallet/adjustment-requests/' + encodeURIComponent(r.id) + '/approve', {}, h));
           toast('The balance was changed'); refresh();
@@ -251,7 +250,7 @@ boot('wallet', [
           if (!v || !v.note) return;
           await api('wallet', 'POST', '/api/v1/admin/wallet/adjustment-requests/' + encodeURIComponent(r.id) + '/reject', {note: v.note});
           refresh();
-        }, 'alt')) : false)) : [empty('No adjustment requests yet.')];
+        }, 'alt')) : null})), 'Search adjustments') : [empty('No adjustment requests yet.')];
   }},
   {title: 'Gateway balances', admin: true, roles: ['FINANCE'], sub: 'What each provider holds for the company. M-Pesa answers a few moments after you ask.', render: async () => {
     const saved = Object.fromEntries((data(await api('wallet', 'GET', '/api/v1/admin/gateway-balances/saved')) || []).map(s => [s.provider, s]));

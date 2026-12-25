@@ -173,7 +173,7 @@ async function socialStart(provider) {
   location.href = url('auth', `/api/v1/auth/social/${provider}/start?challenge=${await sha256Hex(verifier)}&returnTo=${encodeURIComponent(back)}`);
 }
 async function socialFinish(proof) {
-  let extra = {};
+  let extra = {}, method = null;
   for (;;) {
     try {
       const r = await api('auth', 'POST', '/api/v1/auth/social/finish', {...proof, ...extra});
@@ -188,9 +188,19 @@ async function socialFinish(proof) {
     } catch (e) {
       if (e.status !== 428) throw e;
       const emailed = e.body?.method !== 'totp';
-      const code = await askOne(emailed ? 'Check your email' : 'Two-factor code', emailed ? 'Code from your email' : 'Code from your authenticator app', {text: e.message});
+      let code;
+      if (emailed) code = await askOne('Check your email', 'Code from your email', {text: e.message});
+      else {
+        // They use an authenticator app, but it may not be with them: they can ask for a code by email instead.
+        const via = h('input', {type: 'hidden', name: 'via', value: ''});
+        const other = h('button', {class: 'btn alt', type: 'button', onclick: ev => { via.value = 'email'; ev.target.form.requestSubmit(); }}, 'Email me a code instead');
+        const v = await dialog('Two-factor code', {text: e.message, fields: [{name: 'code', label: 'Code from your authenticator app'}], extra: h('div', {class: 'row'}, via, other)});
+        if (!v) return false;
+        if (v.via === 'email') { method = 'otp'; extra = {details: {method}}; continue; }
+        code = (v.code || '').trim();
+      }
       if (!code) return false;
-      extra = {details: {code}};
+      extra = {details: {code, ...(method ? {method} : {})}};
     }
   }
 }
@@ -413,6 +423,107 @@ function avatarEl(p, size = 40) {
   const s = `width:${size}px;height:${size}px`;
   return src ? h('img', {class: 'av', src: mediaUrl(src), alt: '', style: s})
     : h('span', {class: 'av', 'aria-hidden': 'true', style: s + `;font-size:${Math.round(size * 0.42)}px`}, String(name).trim().charAt(0).toUpperCase() || '?');
+}
+
+/* Staff screens: the same pieces the app uses. A search box that filters as you type, filter pills, a row per person with a badge or two, a menu of actions, and paging. */
+const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const GOOD = /^(ACTIVE|VERIFIED|APPROVED|OK|SUCCESS|SUCCEEDED|COMPLETED|COMPLETE|SETTLED|MATCHED|FOUND|LIVE|FUNDED|PAID|RELEASED)$/;
+const WAIT = /^(PENDING|IN_REVIEW|UNDER_REVIEW|DOCUMENTS|SUSPENDED|WARNING|MEDIUM|HELD|OPEN|RELEASING|REFUNDING|PROCESSING|DEACTIVATED)$/;
+const STOP = /^(BANNED|REJECTED|FAILED|DECLINED|CANCELLED|CANCELED|ARCHIVED|HIGH|CRITICAL|FROZEN|ERROR|NOT_FOUND|BLOCKED)$/;
+/** A small coloured label for a status. Green for fine, amber for waiting, red for stopped. */
+function badge(text, kind) {
+  const t = String(text ?? '');
+  const k = kind || (GOOD.test(t) ? 'good' : STOP.test(t) ? 'stop' : WAIT.test(t) ? 'warn' : '');
+  return h('span', {class: 'pill ' + k}, t);
+}
+function chip(label, n) { return h('span', {class: 'chip'}, label, h('b', {}, String(n ?? 0))); }
+/** A search box. onQuery runs a moment after the person stops typing. */
+function searchBox(hint, onQuery, value = '') {
+  const i = h('input', {type: 'search', placeholder: hint, 'aria-label': hint});
+  i.value = value;
+  i.addEventListener('input', debounce(() => onQuery(i.value)));
+  i.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); onQuery(i.value); } });
+  return h('div', {class: 'finder'}, i);
+}
+/** A drop-down shaped like a pill, with its label inside. options is {value: text}. */
+function filterPill(label, options, value, onChange) {
+  const s = h('select', {'aria-label': label}, Object.entries(options).map(([v, t]) => h('option', {value: v}, t)));
+  s.value = value;
+  s.addEventListener('change', () => onChange(s.value));
+  return h('label', {class: 'pillsel'}, h('span', {}, label), s);
+}
+/** A button that opens a list of actions. items are {text, fn, danger}, or '-' for a line between groups. */
+function menu(label, items, cls = 'alt') {
+  const b = h('button', {class: 'btn ' + cls, type: 'button', 'aria-haspopup': 'true'}, label);
+  let m = null;
+  const key = ev => { if (ev.key === 'Escape') close(); };
+  const away = ev => { if (m && !m.contains(ev.target) && !b.contains(ev.target)) close(); };
+  const close = () => {
+    if (!m) return;
+    m.remove(); m = null;
+    document.removeEventListener('click', away, true);
+    document.removeEventListener('keydown', key);
+  };
+  b.addEventListener('click', ev => {
+    ev.stopPropagation();
+    if (m) { close(); return; }
+    m = h('div', {class: 'menu', role: 'menu'}, items.filter(Boolean).map(it => it === '-' ? h('hr') :
+      h('button', {type: 'button', role: 'menuitem', class: it.danger ? 'danger' : '', onclick: () => { close(); attempt(it.fn); }}, it.text)));
+    document.body.append(m);
+    const r = b.getBoundingClientRect(), w = m.offsetWidth, ht = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
+    const room = window.innerHeight - 8;
+    const top = r.bottom + 4 + ht <= room ? r.bottom + 4 : r.top - 4 - ht >= 8 ? r.top - 4 - ht : Math.max(8, room - ht);
+    m.style.top = top + 'px';
+    document.addEventListener('click', away, true);
+    document.addEventListener('keydown', key);
+  });
+  return b;
+}
+/** One row: a picture or letter, a title with badges, a line of detail, and something on the right. */
+function item({avatar, title, badges = [], sub = '', trailing = null, onclick = null}) {
+  return h('div', {class: 'item' + (onclick ? ' tap' : ''), onclick, tabindex: onclick ? '0' : null, onkeydown: onclick ? ev => { if (ev.key === 'Enter') onclick(); } : null},
+    avatar ? avatarEl(avatar, 44) : null,
+    h('div', {class: 'grow'}, h('div', {class: 'head'}, h('b', {}, title), badges), sub ? h('div', {class: 'muted text'}, sub) : null),
+    trailing ? h('div', {class: 'end'}, trailing) : null);
+}
+/** A list that is already loaded, with a search box over it that hides the rows that do not match. */
+function finder(rows, hint = 'Search') {
+  const none = h('div', {class: 'card muted'}, 'Nothing matches.');
+  none.hidden = true;
+  const list = h('div', {class: 'rows'}, rows);
+  const box = searchBox(hint, v => {
+    const s = v.trim().toLowerCase();
+    let n = 0;
+    for (const r of rows) { const on = !s || r.textContent.toLowerCase().includes(s); r.hidden = !on; if (on) n++; }
+    none.hidden = n > 0;
+  });
+  return rows.length > 4 ? [box, list, none] : [list];
+}
+/** A box with a list of labelled facts, for a person's details. */
+function facts(pairs) {
+  return h('dl', {class: 'facts'}, pairs.filter(([, v]) => v != null && v !== '').flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))]));
+}
+/** A switch that saves as soon as it is turned. */
+function toggle(on, save) {
+  const i = h('input', {type: 'checkbox', role: 'switch'});
+  i.checked = !!on;
+  i.addEventListener('change', async () => {
+    i.disabled = true;
+    try { await save(i.checked); } catch (e) { i.checked = !i.checked; toast(e.message); }
+    i.disabled = false;
+  });
+  return h('label', {class: 'switch'}, i, h('span', {}));
+}
+/** A date and time as the person's browser writes it, or the text as it came when it is not a date. */
+function stamp(x) {
+  if (x == null || x === '') return '';
+  const d = new Date(x);
+  return isNaN(d) ? String(x) : d.toLocaleString();
+}
+/** Asks a yes or no question in a dialog. */
+async function sure(title, text, ok = 'Continue') {
+  return !!(await dialog(title, {text, ok}));
 }
 
 /* The API tab: every endpoint of this service, with a sample request you can change and send, and the answer under it. */
