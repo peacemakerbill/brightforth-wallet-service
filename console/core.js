@@ -1569,7 +1569,21 @@ function renderNav() {
   const section = t => t.dev ? 'Developer' : t.admin ? 'Admin' : '';
   nav.replaceChildren(...tabs.flatMap((t, i) => section(t) && section(t) !== section(tabs[i - 1] || {}) ? [h('h4', {}, section(t)), item(t, i)] : [item(t, i)]));
   const who = document.getElementById('who');
-  who.replaceChildren(h('span', {}, store.user.name), h('span', {class: 'pill'}, store.user.role), btn('Sign out', signOut, 'alt'));
+  const me = h('button', {class: 'me', type: 'button', title: 'Open your profile', onclick: () => attempt(() => openProfile(store.user.id))}, headerFace(), h('span', {class: 'mename'}, store.user.name));
+  who.replaceChildren(me, h('span', {class: 'pill'}, store.user.role), btn('Sign out', signOut, 'alt'));
+}
+/** The signed-in person's picture for the header. It is looked up once per sign-in and kept. */
+const HEADER_FACE = {id: null, src: null};
+function headerFace() {
+  const slot = h('span', {class: 'mefaceSlot'});
+  const draw = () => slot.replaceChildren(avatarEl({name: store.user.name, profilePictureUrl: HEADER_FACE.src || store.user.profilePictureUrl}, 34));
+  draw();
+  if (HEADER_FACE.id !== store.user.id) {
+    HEADER_FACE.id = store.user.id; HEADER_FACE.src = null;
+    api('social', 'GET', '/api/v1/profiles/avatars?ids=' + encodeURIComponent(store.user.id))
+      .then(m => { HEADER_FACE.src = (m && m[store.user.id]) || null; if (HEADER_FACE.src) draw(); }).catch(() => {});
+  }
+  return slot;
 }
 const WAYS = {totp: 'Use my authenticator app', otp: 'Send me an OTP', prompt: 'Get a prompt and enter a number'};
 function secondStep(v, step, start, box) {

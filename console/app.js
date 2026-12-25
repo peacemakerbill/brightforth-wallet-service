@@ -32,30 +32,50 @@ const signedUsd = n => (n < 0 ? '-' : '+') + money(Math.abs(n), 'USD');
 const receiptText = e => ['Brightforth receipt', 'Transaction: ' + e.id, 'Type: ' + e.type, 'Status: ' + e.status, 'Amount: ' + signedUsd(e.amount), 'Date: ' + when(e.createdAt),
   e.description ? 'Details: ' + e.description : '', e.reference ? 'Reference: ' + e.reference : '', e.providerReference ? 'Provider reference: ' + e.providerReference : '',
   e.balanceAfter != null ? 'Balance after: ' + money(e.balanceAfter, 'USD') : ''].filter(Boolean).join('\n');
-const entryCard = e => h('div', {class: 'card', style: 'cursor:pointer', onclick: () => attempt(async () => {
-    const v = await dialog('Receipt', {pre: receiptText(e), ok: 'Copy receipt', cancel: 'Close'});
-    if (v) { await navigator.clipboard.writeText(receiptText(e)); toast('Receipt copied'); }
-  })},
-  h('span', {class: 'pill'}, e.status || ''), ' ', h('b', {}, signedUsd(e.amount)),
-  h('div', {class: 'muted'}, [e.type, e.description, when(e.createdAt)].filter(Boolean).join('  ') + (e.balanceAfter != null ? '   Balance after ' + money(e.balanceAfter, 'USD') : '')));
+const entryCard = entryRow;
 const cardName = b => ({visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express'}[String(b || '').toLowerCase()] || (b ? b[0].toUpperCase() + b.slice(1) : 'Card'));
 const CARDS = '/api/v1/wallet/stripe/cards';
 const SETUP = '/api/v1/wallet/stripe/card-setup';
 
+/* The wallet as the app shows it: a balance card with the four things people do most, then what happened lately. */
+const goTab = title => show(visibleTabs().findIndex(x => x.title === title));
+const OUT_TYPES = /DISBURSEMENT|WITHDRAWAL|PAYMENT|FEE/;
+function entryRow(e) {
+  const out = OUT_TYPES.test(String(e.type || '')) || Number(e.amount) < 0;
+  const label = {DEPOSIT: 'Money in', DISBURSEMENT: 'Money out', WITHDRAWAL: 'Money out', TRANSFER: 'Transfer', PAYMENT: 'Payment', REFUND: 'Refund'}[e.type] || e.type || 'Entry';
+  return item({title: e.description || label, badges: [e.status && e.status !== 'COMPLETED' ? badge(e.status) : null],
+    sub: [label, when(e.createdAt)].filter(Boolean).join('  ') + (e.balanceAfter != null ? '   Balance after ' + money(e.balanceAfter, 'USD') : ''),
+    trailing: h('b', {class: out ? 'amt out' : 'amt in'}, signedUsd(e.amount)),
+    onclick: () => attempt(async () => {
+      const v = await dialog('Receipt', {pre: receiptText(e), ok: 'Copy receipt', cancel: 'Close'});
+      if (v) { await navigator.clipboard.writeText(receiptText(e)); toast('Receipt copied'); }
+    })});
+}
+async function walletHome() {
+  const w = data(await api('wallet', 'GET', '/api/v1/wallet'));
+  const rates = (data(await api('wallet', 'GET', '/api/v1/wallet/rates')) || {}).rates || {};
+  const pref = w.preferredCurrency || 'USD';
+  let recent = [];
+  try { recent = (data(await api('wallet', 'GET', '/api/v1/transactions/search?page=0&size=6')) || {}).items || []; } catch {}
+  const act = (text, tab) => h('button', {class: 'wact', type: 'button', onclick: () => goTab(tab)}, h('span', {class: 'wicon'}, text.charAt(0)), h('span', {}, text));
+  const frozen = w.frozen || w.isFrozen;
+  return [
+    h('div', {class: 'wcard'}, h('div', {class: 'wlabel'}, 'Available balance'), h('div', {class: 'wbig'}, money(w.balance, w.currency)),
+      pref !== 'USD' && rates[pref] ? h('div', {class: 'wlabel'}, 'About ' + money(w.balance * rates[pref], pref)) : null,
+      h('div', {class: 'wlabel'}, (frozen ? 'Frozen  ' : '') + 'Account ' + w.accountNumber)),
+    h('div', {class: 'wacts'}, act('Add money', 'Deposit'), act('Send', 'Send money'), act('Withdraw', 'Withdraw'), act('Request', 'Requests')),
+    h('div', {class: 'row'}, h('h3', {class: 'sub grow'}, 'Recent activity'), btn('See all', () => goTab('History'), 'alt tiny')),
+    h('div', {class: 'rows'}, recent.length ? recent.map(entryRow) : [empty('Nothing has moved yet. Add money to get started.')]),
+    h('h3', {class: 'sub'}, 'Linked accounts'),
+    h('div', {class: 'rows'}, item({title: 'M-Pesa', sub: w.mpesaPhoneNumber || 'Not linked'}), item({title: 'PayPal', sub: w.paypalEmail || 'Not linked'}),
+      item({title: 'Card', sub: w.hasSavedCard ? `${cardName(w.cardBrand)} ending ${w.cardLast4}` : 'None saved', trailing: btn('Manage', () => goTab('Cards'), 'alt tiny')})),
+    form('Display currency', [{name: 'currency', label: 'Show my balance in', options: ['USD', ...Object.keys(rates).filter(c => c !== 'USD').sort()], value: pref}], 'Save', async v => {
+      await api('wallet', 'PUT', '/api/v1/wallet/preferred-currency', {currency: v.currency}); toast('Display currency changed. Your money is still kept in USD.'); refresh();
+    })];
+}
+
 boot('wallet', [
-  {title: 'Balance', sub: 'Your wallet. The first visit opens it. Every balance is in US dollars.', render: async () => {
-    const w = data(await api('wallet', 'GET', '/api/v1/wallet'));
-    const rates = (data(await api('wallet', 'GET', '/api/v1/wallet/rates')) || {}).rates || {};
-    const pref = w.preferredCurrency || 'USD';
-    return [h('div', {class: 'balance'}, 'Available balance', h('b', {}, money(w.balance, w.currency)),
-        pref !== 'USD' && rates[pref] ? h('div', {class: 'muted'}, 'About ' + money(w.balance * rates[pref], pref)) : false),
-      h('div', {class: 'card'}, h('div', {}, 'Account number: ' + w.accountNumber),
-        h('div', {class: 'muted'}, w.frozen || w.isFrozen ? 'This wallet is frozen.' : 'Active'),
-        h('div', {class: 'muted'}, 'M-Pesa: ' + (w.mpesaPhoneNumber || 'not linked') + '   PayPal: ' + (w.paypalEmail || 'not linked') + '   Card: ' + (w.hasSavedCard ? w.cardBrand + ' ' + w.cardLast4 : 'none'))),
-      form('Display currency', [{name: 'currency', label: 'Show my balance in', options: ['USD', ...Object.keys(rates).filter(c => c !== 'USD').sort()], value: pref}], 'Save', async v => {
-        await api('wallet', 'PUT', '/api/v1/wallet/preferred-currency', {currency: v.currency}); toast('Display currency changed. Your money is still kept in USD.'); refresh();
-      })];
-  }},
+  {title: 'Balance', sub: 'Your wallet and what moved lately. Every balance is in US dollars.', render: walletHome},
   {title: 'Deposit', sub: 'Pay in with M-Pesa, card, PayPal, Flutterwave or crypto. Each needs its keys in .env.', render: () =>
     form('Deposit', [{name: 'provider', label: 'Provider', hint: PROVIDERS.join(', '), value: 'STRIPE'}, {name: 'amount', label: 'Amount (KES for M-Pesa, USD for the others)', type: 'number', value: '10'},
       {name: 'phoneNumber', label: 'Phone (M-Pesa only)', hint: '254712345678'},
