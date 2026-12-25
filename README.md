@@ -320,6 +320,7 @@ Settings are read from environment variables, or from `.env` in the project root
 | `AUTH_SERVICE_URL` | no | `http://localhost:9101` | The auth service, asked for emails, names and logged out sessions |
 | `SERVER_PORT` | no | `9105` | HTTP port |
 | `PUBLIC_URL` | for providers |  | Public HTTPS address of this service. Callback addresses are built from it |
+| `EMAIL_ASSETS_URL` | no | `PUBLIC_URL` | Where the pictures in emails are linked from. This service serves them at `/email-assets/`, so Gmail shows no attachment chip. A local or private address cannot be reached by a mail reader, so the pictures travel inside the email then. `embed` always does that |
 | `FRONTEND_URL` | no | `http://localhost:2000` | The app. Allowed by CORS and used for provider return pages |
 | `CORS_ALLOWED_ORIGINS` | production |  | More browser origins, comma separated. Any localhost port is always allowed |
 | `CONSOLE_ENABLED` | no | `true` | Serves the test console at `/console`. Set to `false` in production |

@@ -99,6 +99,7 @@ public class SecurityConfig {
             .exceptionHandling(e -> e.accessDeniedHandler(accessDeniedHandler()).authenticationEntryPoint(authenticationEntryPoint()))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/email-assets/**").permitAll()
                 .requestMatchers("/health", "/error", "/pay/**", "/console", "/console/", "/console/**", "/payments/stripe/config", "/api/v1/wallet/requests/public/*").permitAll()
                 .requestMatchers(CALLBACKS).permitAll()
                 .requestMatchers("/internal/**").hasRole("INTERNAL_SERVICE")

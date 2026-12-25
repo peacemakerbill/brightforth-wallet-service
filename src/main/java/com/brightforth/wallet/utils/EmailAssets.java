@@ -30,14 +30,14 @@ import java.util.regex.Pattern;
  * Templates point at images with a content id, for example {@code <img src="cid:brightforth-header-success">}. This class
  * reads the finished HTML, finds every {@code cid:} reference and handles each picture one of two ways.
  *
- * <p><b>Linked.</b> A picture that {@link EmailPictureHost} has confirmed on Cloudinary is linked: {@code cid:name} in the
- * HTML becomes its public address and nothing is attached. Gmail lists any picture that travels inside an email as an
- * attachment chip in the inbox, even an inline one, so linking is what keeps the inbox clean. The hosting happens by
- * itself in the background once CLOUDINARY_CLOUD_NAME is set, nobody has to upload anything.
+ * <p><b>Linked.</b> When the service has a public address (PUBLIC_URL, or EMAIL_ASSETS_URL when it is set), {@code cid:name}
+ * in the HTML becomes that address followed by {@code /email-assets/name.png}, which this service serves itself, and nothing
+ * is attached. Gmail lists any picture that travels inside an email as an attachment chip in the inbox, even an inline
+ * one, so linking is what keeps the inbox clean. See {@link EmailPictureLinks} for which addresses count as public.
  *
- * <p><b>Embedded (fallback).</b> A picture that is not hosted yet, or any picture when Cloudinary is not set or not
- * reachable, is added to the message as an inline part with a content id and no file name, so the email still looks
- * right in Gmail, Outlook and Apple Mail.
+ * <p><b>Embedded (fallback).</b> Without a public address, for example while the service runs on a laptop, the picture is
+ * added to the message as an inline part with a content id and no file name, so the email still looks right in Gmail,
+ * Outlook and Apple Mail.
  *
  * Call {@link #attach} after {@code helper.setText(...)}. The helper must be multipart, which
  * {@code new MimeMessageHelper(message, true, "UTF-8")} is.
@@ -51,8 +51,28 @@ public final class EmailAssets {
     /** The pictures are small and never change while the service runs, so each is read from the jar once. */
     private static final Map<String, byte[]> CACHE = new ConcurrentHashMap<>();
     private static final Set<String> MISSING = ConcurrentHashMap.newKeySet();
+    /** Picture name to the address it is linked from. Only pictures that exist are in here. */
+    private static final Map<String, String> LINKS = new ConcurrentHashMap<>();
+
+    /** Where pictures are linked from, or null when they travel inside the email. */
+    private static volatile String base;
 
     private EmailAssets() {
+    }
+
+    /** Sets where the pictures are linked from. Called once when the service starts, with EMAIL_ASSETS_URL or else PUBLIC_URL. */
+    public static void serveFrom(String setting) {
+        base = EmailPictureLinks.base(setting);
+        LINKS.clear();
+        if (base != null) {
+            log.info("EMAIL: pictures are linked from this service's public address, so Gmail shows no attachment chip.");
+        } else if (setting == null || setting.isBlank()) {
+            log.info("EMAIL: pictures travel inside each email. Set PUBLIC_URL to this service's public address to link them instead, which keeps Gmail from showing an attachment chip.");
+        } else if (setting.strip().equalsIgnoreCase("embed")) {
+            log.info("EMAIL: EMAIL_ASSETS_URL is embed, so pictures travel inside each email.");
+        } else {
+            log.info("EMAIL: the public address is not one a mail reader can reach (a local or private address, or not http or https), so pictures travel inside each email.");
+        }
     }
 
     public static void attach(MimeMessageHelper helper, String html) throws MessagingException {
@@ -64,7 +84,7 @@ public final class EmailAssets {
         Matcher matcher = CID.matcher(html);
         while (matcher.find()) {
             String name = matcher.group(1);
-            String url = EmailPictureHost.url(name);
+            String url = link(name);
             if (url != null) {
                 linked.put(name, url);
             } else {
@@ -91,7 +111,24 @@ public final class EmailAssets {
         }
     }
 
-    /** Points the named {@code cid:} references in the HTML part of the message at their hosted pictures. */
+    /** The address a picture is linked from, or null when it is not linked: no public address, or no such picture. */
+    private static String link(String name) {
+        String root = base;
+        if (root == null) {
+            return null;
+        }
+        return LINKS.computeIfAbsent(name, key -> {
+            for (String[] type : TYPES) {
+                byte[] bytes = bytes(key, type[0]);
+                if (bytes != null) {
+                    return EmailPictureLinks.url(root, key + "." + type[0], bytes);
+                }
+            }
+            return null;
+        });
+    }
+
+    /** Points the named {@code cid:} references in the HTML part of the message at their linked pictures. */
     private static void link(Part part, Map<String, String> hosted) throws MessagingException {
         try {
             Object content = part.getContent();

@@ -316,12 +316,10 @@ logging:
     "[org.springframework.data.mongodb]": WARN
     "[org.springframework.data.repository.config.RepositoryConfigurationExtensionSupport]": ERROR
 
-cloudinary:
-  # Hosts the email pictures so Gmail does not show them as attachments. The cloud name alone is enough to link them.
-  # The key and secret let this service upload the pictures when they are not there yet.
-  cloud-name: ${CLOUDINARY_CLOUD_NAME:}
-  api-key: ${CLOUDINARY_API_KEY:}
-  api-secret: ${CLOUDINARY_API_SECRET:}
+email:
+  # Where the pictures in emails are linked from: the public address of this service, so Gmail shows no attachment chip. Empty uses PUBLIC_URL.
+  # A local or private address cannot be reached by a mail reader, so the pictures travel inside the email then. embed always does that.
+  assets-url: ${EMAIL_ASSETS_URL:}
 
 console:
   enabled: ${CONSOLE_ENABLED:true}
