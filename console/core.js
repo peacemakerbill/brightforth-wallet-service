@@ -533,6 +533,15 @@ function openLook() {
 }
 document.getElementById('look')?.addEventListener('click', openLook);
 
+/** Staff powers stay off until an authenticator app is on, so every staff call would answer 403. Say so instead. */
+function heldNotice() {
+  const at = visibleTabs().findIndex(x => x.title === 'Security');
+  return h('div', {class: 'card'}, h('h3', {}, 'Staff access is on hold'),
+    h('p', {}, 'Your account has staff powers, but they stay off until you turn on an authenticator app. Until then the staff pages cannot load.'),
+    h('p', {class: 'muted'}, 'Open Security, turn on the authenticator app and scan the code. This page opens as soon as it is on.'),
+    h('div', {class: 'row'}, at >= 0 ? btn('Open Security', () => show(at)) : h('a', {class: 'btn', href: consoleUrl('auth')}, 'Open the auth console')));
+}
+
 let TABS = [], current = 0, cleanup = null;
 async function show(i) {
   if (cleanup) { cleanup(); cleanup = null; }
@@ -541,6 +550,7 @@ async function show(i) {
   const t = visibleTabs()[i];
   const body = h('div', {}, h('p', {class: 'muted'}, 'Loading...'));
   document.getElementById('main').replaceChildren(h('h2', {}, t.title), h('p', {class: 'sub'}, t.sub || ''), body);
+  if (t.admin && store.user?.mfaSetupRequired) { body.replaceChildren(heldNotice()); return; }
   try { const out = [].concat(await t.render()); body.replaceChildren(...out); }
   catch (e) { body.replaceChildren(empty(e.message)); }
 }
