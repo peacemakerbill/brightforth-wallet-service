@@ -61,12 +61,12 @@ function toast(msg) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
 }
 // A dialog in the page, in place of the browser's own prompt and alert boxes. Resolves with the typed values, or null when closed.
-function dialog(title, {text = '', fields = [], pre = null, ok = 'Continue', cancel = 'Cancel', extra = null} = {}) {
+function dialog(title, {text = '', fields = [], pre = null, qr = null, ok = 'Continue', cancel = 'Cancel', extra = null} = {}) {
   return new Promise(resolve => {
     let m;
     const onKey = e => { if (e.key === 'Escape') close(null); };
     const close = v => { document.removeEventListener('keydown', onKey); m.remove(); resolve(v); };
-    const f = h('form', {class: 'sheet'}, h('h3', {}, title), text ? h('p', {class: 'muted'}, text) : null, pre ? h('pre', {}, pre) : null, fields.map(field), extra,
+    const f = h('form', {class: 'sheet'}, h('h3', {}, title), text ? h('p', {class: 'muted'}, text) : null, qr, pre ? h('pre', {}, pre) : null, fields.map(field), extra,
       h('div', {class: 'row'}, h('button', {class: 'btn', type: 'submit'}, ok),
         cancel ? h('button', {class: 'btn alt', type: 'button', onclick: () => close(null)}, cancel) : null));
     f.addEventListener('submit', ev => { ev.preventDefault(); close(Object.fromEntries(new FormData(f))); });

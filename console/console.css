@@ -209,6 +209,8 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .prov{display:grid;grid-template-columns:1fr 1fr;gap:.65rem;margin-top:1rem}
 .prov-btn{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;width:100%}
 .prov>.prov-btn:last-child:nth-child(odd){grid-column:1/-1}
+.qr{display:flex;justify-content:center;margin:.25rem 0 .85rem}
+.qr svg{width:232px;height:232px;display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line)}
 .marks{display:inline-flex;width:1.5rem;height:1.5rem;flex:none}
 .mark{width:1.5rem;height:1.5rem;object-fit:contain}
 html[data-mode=dark] .mark.lm{display:none}
