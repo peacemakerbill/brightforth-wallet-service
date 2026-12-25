@@ -354,6 +354,52 @@ function explorerTab(svc, endpoints) {
     }};
 }
 
+/* The Appearance dialog: light or dark, style, font and text size, the same choices as in the app. Changes apply at once and are kept in this browser. */
+function lookMini(st, dark) {
+  const p = dark ? st.dark : st.light, bar = (w, hgt, c) => h('i', {style: `display:block;width:${w};height:${hgt}px;border-radius:9px;background:${c}`});
+  return h('div', {class: 'mini', style: `background:${p.bg};border-color:${p.line}`},
+    h('div', {class: 'mini-top', style: `background:${p.surface};border-color:${p.line}`}, bar('34px', 6, p.text)),
+    h('div', {class: 'mini-body'},
+      h('div', {class: 'mini-card', style: `background:${p.surface};border:${st.cardBorder ? '1px solid ' + p.line : '0'};border-radius:${Math.round(st.cardRadius / 1.8)}px`},
+        h('div', {class: 'mini-row'}, h('i', {style: `width:14px;height:14px;border-radius:50%;background:${p.fill}`}), h('div', {}, bar('40px', 5, p.text), h('span', {style: 'display:block;height:3px'}), bar('26px', 4, p.muted))),
+        bar('100%', 5, p.fill), h('span', {style: 'display:block;height:4px'}), bar('62%', 5, p.fill),
+        h('span', {style: 'display:block;height:10px'}), bar('58px', 15, p.primary))),
+    h('div', {class: 'mini-nav', style: `background:${p.surface};border-color:${p.line}`},
+      [true, false, false, false].map(on => h('i', {style: `display:block;width:${st.navPill && on ? 22 : 8}px;height:${st.navPill && on ? 9 : 8}px;border-radius:9px;background:${st.navPill && on ? p.primary + '40' : on ? p.text : p.muted}`}))));
+}
+function openLook() {
+  const L = window.LOOK;
+  if (!L) return;
+  let m;
+  const close = () => m.remove();
+  const seg = (items, current, on) => h('div', {class: 'seg', role: 'group'}, items.map(([value, label]) =>
+    h('button', {type: 'button', class: String(value) === String(current) ? 'on' : '', 'aria-pressed': String(value) === String(current), onclick: () => { on(value); draw(); }}, label)));
+  const heading = (title, note) => h('div', {class: 'look-h'}, h('b', {}, title), h('span', {class: 'muted'}, note));
+  const body = h('div', {});
+  const draw = () => {
+    body.replaceChildren(
+      heading('Light or dark', 'Device follows the setting of this computer.'),
+      seg([['system', 'Device'], ['light', 'Light'], ['dark', 'Dark']], L.state.mode, v => L.set('mode', v)),
+      heading('Style', 'Four ways for the whole console to look and feel. Each has a light and a dark version.'),
+      h('div', {class: 'tiles'}, L.STYLES.map(st => h('button', {type: 'button', class: 'tile' + (st.id === L.state.style ? ' on' : ''), 'aria-pressed': String(st.id === L.state.style), onclick: () => { L.set('style', st.id); draw(); }},
+        lookMini(st, L.dark()), h('b', {}, st.name), h('span', {class: 'muted'}, st.note)))),
+      heading('Font', 'Used everywhere in the console. Fonts load from Google Fonts, so they need a connection; without one a system font is used.'),
+      h('div', {class: 'fonts'}, L.FONTS.map(f => { L.load(f); return h('button', {type: 'button', class: 'frow' + (f.id === L.state.font ? ' on' : ''), style: `font-family:${f.css}`, onclick: () => { L.set('font', f.id); draw(); }},
+        h('b', {}, f.label), h('span', {class: 'muted'}, f.note + '. Brightforth connects people and projects.')); })),
+      heading('Text size', 'Makes everything larger or smaller.'),
+      seg(L.SIZES.map(([n, v]) => [v, n]), L.state.scale, v => L.set('scale', v)));
+  };
+  draw();
+  m = h('div', {class: 'modal', onclick: ev => { if (ev.target === m) close(); }},
+    h('div', {class: 'sheet look-sheet', role: 'dialog', 'aria-label': 'Appearance'},
+      h('h3', {}, 'Appearance'), body,
+      h('div', {class: 'row'}, h('button', {class: 'btn', type: 'button', onclick: close}, 'Done'),
+        h('button', {class: 'btn alt', type: 'button', onclick: () => { L.reset(); draw(); }}, 'Back to the defaults'))));
+  document.addEventListener('keydown', function esc(ev) { if (ev.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
+  document.body.append(m);
+}
+document.getElementById('look')?.addEventListener('click', openLook);
+
 let TABS = [], current = 0, cleanup = null;
 async function show(i) {
   if (cleanup) { cleanup(); cleanup = null; }
