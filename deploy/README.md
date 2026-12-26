@@ -1,4 +1,10 @@
-# Deploying brightforth-wallet-service
+<img src="../docs/assets/banner.svg" width="100%" alt="Brightforth">
+
+# <img src="../docs/assets/icons/cloud.svg" width="28" height="28" alt="">&nbsp;Deploying brightforth-wallet-service
+
+![Docker image](https://img.shields.io/badge/Docker-image-2563EB?labelColor=101014) ![Render blueprint](https://img.shields.io/badge/Render-blueprint-4B4B57?labelColor=101014) ![Fly.io config](https://img.shields.io/badge/Fly.io-config-4B4B57?labelColor=101014) ![Railway config](https://img.shields.io/badge/Railway-config-4B4B57?labelColor=101014) ![Coolify compose](https://img.shields.io/badge/Coolify-compose-4B4B57?labelColor=101014)
+
+<img src="../docs/assets/divider.svg" width="100%" alt="">
 
 All options build the `Dockerfile` in the repository root. Set the variables from `env/production.env.example` on the platform, and use a MongoDB that runs as a replica set (Atlas does).
 

@@ -1,8 +1,14 @@
-# PayPal tests
+<img src="../../docs/assets/banner.svg" width="100%" alt="Brightforth">
+
+# <img src="../../docs/assets/icons/flask.svg" width="28" height="28" alt="">&nbsp;PayPal tests
+
+![PayPal REST](https://img.shields.io/badge/PayPal-REST-2563EB?labelColor=101014) ![Python 3](https://img.shields.io/badge/Python-3-2563EB?labelColor=101014) ![Mode sandbox only](https://img.shields.io/badge/Mode-sandbox%20only-1F7A4D?labelColor=101014)
 
 Sandbox only. No real money moves.
 
-## 1. Get the credentials
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/shield.svg" width="22" height="22" alt="">&nbsp;1. Get the credentials
 
 1. Sign in at https://developer.paypal.com/dashboard/ and switch to **Sandbox**.
 2. Open **Apps & Credentials**, then **Create App** (type: Merchant). Pick a sandbox business account. A United States one is the safest choice for payouts.
@@ -12,7 +18,9 @@ Sandbox only. No real money moves.
 
 You do not need to add a webhook. The test registers one for its temporary address and removes it afterwards.
 
-## 2. Add them to the wallet `.env`
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/sliders.svg" width="22" height="22" alt="">&nbsp;2. Add them to the wallet `.env`
 
     PAYPAL_ENV=sandbox
     PAYPAL_CLIENT_ID=your client id
@@ -20,7 +28,9 @@ You do not need to add a webhook. The test registers one for its temporary addre
 
 For normal use the wallet also needs `PAYPAL_WEBHOOK_ID`. The steps are written above it in `.env.example`.
 
-## 3. Run the tests
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/flask.svg" width="22" height="22" alt="">&nbsp;3. Run the tests
 
     cd ~/MyProjects/brightforth/brightforth-wallet-service/payment-gateway-tests/paypal
     python3 test_paypal.py
@@ -36,7 +46,9 @@ zrok must be installed and enabled, as for the M-Pesa test. Use `--url https://y
 | balance | The PayPal balance shown to staff (PayPal can be up to 3 hours behind) |
 | link | A PayPal account is saved for later payments |
 
-## When something fails
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/bug.svg" width="22" height="22" alt="">&nbsp;When something fails
 
 | What you see | What to do |
 |---|---|

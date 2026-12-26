@@ -1,14 +1,14 @@
 <img src="docs/assets/banner.svg" width="100%" alt="Brightforth Wallet Service">
 
-# Brightforth Wallet Service
+# <img src="docs/assets/icons/target.svg" width="28" height="28" alt="">&nbsp;Brightforth Wallet Service
 
-[![CI](https://github.com/peacemakerbill/brightforth-wallet-service/actions/workflows/ci.yml/badge.svg)](https://github.com/peacemakerbill/brightforth-wallet-service/actions/workflows/ci.yml)
+[![CI](https://github.com/peacemakerbill/brightforth-wallet-service/actions/workflows/ci.yml/badge.svg)](https://github.com/peacemakerbill/brightforth-wallet-service/actions/workflows/ci.yml) ![Java 21](https://img.shields.io/badge/Java-21-FF5A36?labelColor=101014) ![Spring Boot 4.2](https://img.shields.io/badge/Spring%20Boot-4.2-1F7A4D?labelColor=101014) ![MongoDB database](https://img.shields.io/badge/MongoDB-database-1F7A4D?labelColor=101014) ![Port 9105](https://img.shields.io/badge/Port-9105-4B4B57?labelColor=101014)
 
 One US dollar wallet for every person on Brightforth. Money comes in and goes out through five providers: M-Pesa, Stripe, PayPal, Flutterwave and NOWPayments. The funding service moves sponsor money through this service into campaign escrow and out to creators and creditors.
 
 Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 
-## Contents
+## <img src="docs/assets/icons/bolt.svg" width="22" height="22" alt="">&nbsp;Contents
 
 - [What it does](#what-it-does)
 - [How it works](#how-it-works)
@@ -22,7 +22,7 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 - [Deployment](#deployment)
 - [Troubleshooting](#troubleshooting)
 
-## What it does
+## <img src="docs/assets/icons/target.svg" width="22" height="22" alt="">&nbsp;What it does
 
 <img src="docs/assets/flow.svg" width="100%" alt="How the Wallet Service works">
 
@@ -41,7 +41,7 @@ Java 21, Spring Boot 4.2, MongoDB. Runs on port `9105`.
 
 <img src="docs/assets/divider.svg" width="100%" alt="">
 
-## How it works
+## <img src="docs/assets/icons/map.svg" width="22" height="22" alt="">&nbsp;How it works
 
 Every person has one wallet, held in US dollars. Money comes in through a provider, may be held in escrow for a campaign, and goes out through a provider again. Staff in the `ADMIN` and `FINANCE` roles do not hold wallets.
 
@@ -258,7 +258,7 @@ Every callback address is built from `PUBLIC_URL`, and each can be set on its ow
 
 The STK push and paybill callbacks avoid the word `mpesa` in their address, because Safaricom refuses it there. Provider settings are kept encrypted in MongoDB and are changed through `/internal/settings`.
 
-## Getting started
+## <img src="docs/assets/icons/rocket.svg" width="22" height="22" alt="">&nbsp;Getting started
 
 To run the whole platform at once, start with the [root repository](https://github.com/peacemakerbill/brightforth). The steps below run this service by itself.
 
@@ -308,7 +308,7 @@ curl http://localhost:9105/health
 
 Then open **http://localhost:9105/console** to try the API from the browser. The same page is also served on its own at **http://localhost:9205** by `./dev.sh start` (Python's `http.server` on the console folder).
 
-## Configuration
+## <img src="docs/assets/icons/sliders.svg" width="22" height="22" alt="">&nbsp;Configuration
 
 Settings are read from environment variables, or from `.env` in the project root. `.env` is git-ignored. Every variable has a safe default, so the service starts with only the keys in the table below.
 
@@ -335,7 +335,7 @@ Settings are read from environment variables, or from `.env` in the project root
 
 The provider variables are listed in [`.env.example`](.env.example), grouped by provider. Each callback address can be set on its own (for example `MPESA_B2C_RESULT_URL`) when it must differ from the one built from `PUBLIC_URL`.
 
-## Providers
+## <img src="docs/assets/icons/link.svg" width="22" height="22" alt="">&nbsp;Providers
 
 | Provider | Deposits | Withdrawals | Needs |
 |---|---|---|---|
@@ -347,7 +347,7 @@ The provider variables are listed in [`.env.example`](.env.example), grouped by 
 
 Safaricom refuses a callback address that contains the word `mpesa` for STK push and paybill. This service gives it `/payments/stk-callback`, `/payments/c2b-validation` and `/payments/c2b-confirmation`, so they are accepted.
 
-## API
+## <img src="docs/assets/icons/route.svg" width="22" height="22" alt="">&nbsp;API
 
 All 180 routes are in [docs/api.md](docs/api.md), with who may call each one and the fields of its request body. Each can also be tried from the **All endpoints** tab of the [console](#the-console-and-postman), and a Postman collection with a request for every route is in [`postman/`](postman/). The routes you will use most:
 
@@ -382,7 +382,7 @@ All 180 routes are in [docs/api.md](docs/api.md), with who may call each one and
 
 `/internal` routes are for other Brightforth services and carry the shared key. The funding service uses `/internal/ledger/contribute`, `settle`, `release` and `refund`, in whole cents.
 
-## The console and Postman
+## <img src="docs/assets/icons/monitor.svg" width="22" height="22" alt="">&nbsp;The console and Postman
 
 There are two ways to try this service without the app.
 
@@ -408,7 +408,7 @@ The console is a small web page that talks to the service the way the app does. 
 
 Path values such as `{{postId}}` are collection variables too: fill them in from earlier answers. Keep `internalApiKey` in your own copy of the collection and never commit it.
 
-## Project layout
+## <img src="docs/assets/icons/folder.svg" width="22" height="22" alt="">&nbsp;Project layout
 
 ```text
 src/main/java/com/brightforth/wallet/
@@ -424,7 +424,7 @@ src/main/java/com/brightforth/wallet/
   utils/           stateless helpers
 ```
 
-## Testing
+## <img src="docs/assets/icons/flask.svg" width="22" height="22" alt="">&nbsp;Testing
 
 ```bash
 ./mvnw verify
@@ -442,11 +442,11 @@ The tests use a database of their own, named after the one you give with `_walle
 
 They cover the funding ledger end to end: contributions that apply once, keys that cannot be reused, escrow, releases, refunds and creditor payouts.
 
-## Deployment
+## <img src="docs/assets/icons/cloud.svg" width="22" height="22" alt="">&nbsp;Deployment
 
 The `Dockerfile` builds a runnable image. Examples for Fly.io, Render, Railway and Coolify are in [`deploy/`](deploy/). Set `CONSOLE_ENABLED=false`, give the service a real `PUBLIC_URL`, use the production provider environments, and keep `/internal` behind your network.
 
-## Troubleshooting
+## <img src="docs/assets/icons/bug.svg" width="22" height="22" alt="">&nbsp;Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -463,6 +463,6 @@ The `Dockerfile` builds a runnable image. Examples for Fly.io, Render, Railway a
 | Transactions fail with a transaction error | MongoDB is not a replica set |
 | You need to see what a provider sent to a callback | Set `logging.level.com.brightforth.wallet.filter.CallbackRequestLoggingFilter=DEBUG`. The body is logged with secrets, emails and long numbers masked, and cut short. The logs never hold raw provider replies |
 
-## Payment gateway tests
+## <img src="docs/assets/icons/flask.svg" width="22" height="22" alt="">&nbsp;Payment gateway tests
 
 Sandbox test scripts for the payment integrations are in [`payment-gateway-tests/`](payment-gateway-tests/README.md).

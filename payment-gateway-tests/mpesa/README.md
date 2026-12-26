@@ -1,4 +1,8 @@
-# M-Pesa sandbox tests
+<img src="../../docs/assets/banner.svg" width="100%" alt="Brightforth">
+
+# <img src="../../docs/assets/icons/flask.svg" width="28" height="28" alt="">&nbsp;M-Pesa sandbox tests
+
+![M-Pesa Daraja](https://img.shields.io/badge/M--Pesa-Daraja-1F7A4D?labelColor=101014) ![Python 3](https://img.shields.io/badge/Python-3-2563EB?labelColor=101014) ![Mode sandbox only](https://img.shields.io/badge/Mode-sandbox%20only-1F7A4D?labelColor=101014)
 
 `test_mpesa.py` checks the wallet's M-Pesa integration from end to end. It calls the wallet's own API, the wallet calls Safaricom's Daraja sandbox, and Safaricom posts the results back through a zrok tunnel.
 
@@ -6,7 +10,9 @@
 
 The animation is an illustration of a B2B run with a placeholder address and account.
 
-## Contents
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/bolt.svg" width="22" height="22" alt="">&nbsp;Contents
 
 1. [Before you start](#before-you-start)
 2. [Run it](#run-it)
@@ -18,7 +24,9 @@ The animation is an illustration of a B2B run with a placeholder address and acc
 8. [Not verified yet](#not-verified-yet)
 9. [Troubleshooting](#troubleshooting)
 
-## Before you start
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/target.svg" width="22" height="22" alt="">&nbsp;Before you start
 
 You need:
 
@@ -45,7 +53,9 @@ Settings the tests read. `.env.example` lists all of them. Keep the values in `.
 
 Set `EMAIL_ASSETS_URL=embed` in the wallet `.env` and `EMAIL_LOGO_URL=embed` in the auth `.env`. Without them, an email sent during a run links its logo to the temporary tunnel, and the logo is missing once the tunnel closes.
 
-## Run it
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/rocket.svg" width="22" height="22" alt="">&nbsp;Run it
 
 From the folder that holds the repos:
 
@@ -66,7 +76,9 @@ The script stops and starts your whole local stack. When you have finished testi
 cd brightforth && ./dev.sh stop && ./dev.sh start
 ```
 
-## What happens during a run
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/rocket.svg" width="22" height="22" alt="">&nbsp;What happens during a run
 
 1. It checks that the wallet is set to the sandbox.
 2. It starts a zrok tunnel to the wallet on port 9105.
@@ -83,7 +95,9 @@ B2B asks whether to pay a till or a paybill, takes the number and, for a paybill
 
 Set `BF_WAIT` to wait longer for callbacks, in seconds. Set `BRIGHTFORTH_ROOT` if the repos are somewhere the script cannot find them.
 
-## Reading the output
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/monitor.svg" width="22" height="22" alt="">&nbsp;Reading the output
 
 | Line | Meaning |
 |---|---|
@@ -102,7 +116,9 @@ Codes seen during testing:
 | 2032 | The transaction receipt number does not exist | The receipt checked was made up | Checking a receipt read with Pull Transactions |
 | 8006 | The security credential is locked | The initiator was locked | Using a working initiator. Do not keep retrying a locked one |
 
-## Results
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/target.svg" width="22" height="22" alt="">&nbsp;Results
 
 Daraja sandbox, 26 December 2026, through zrok.
 
@@ -139,7 +155,9 @@ Result callbacks, as the wallet logged them (code 0 is success)
   Reversal             code 0      The service request is processed successfully.
 ```
 
-## Each API explained
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/route.svg" width="22" height="22" alt="">&nbsp;Each API explained
 
 Paths are on the wallet service. "Callback" is where Safaricom posts the outcome.
 
@@ -164,7 +182,9 @@ Two tests change data. The pull query credits a listed payment that matches a wa
 
 The sandbox shortcode is already registered for Pull Transactions, so no registration or nominated number is needed to query it. A new shortcode still needs one registration, which does need `MPESA_PULL_NOMINATED_NUMBER`.
 
-## Problems found and fixed
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/bug.svg" width="22" height="22" alt="">&nbsp;Problems found and fixed
 
 | Problem | Fix |
 |---|---|
@@ -173,7 +193,9 @@ The sandbox shortcode is already registered for Pull Transactions, so no registr
 | The background pull would not run without a nominated number | It now needs only the keys and a shortcode |
 | Email logos broke after a run | Pictures are embedded with the two settings above |
 
-## Not verified yet
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/shield.svg" width="22" height="22" alt="">&nbsp;Not verified yet
 
 - **B2B to a till.** It has not had a successful run. Also confirm the receiver identifier type: the wallet sends `2` for a till, while published sample requests for Business Buy Goods show `4`. Check the current Daraja documentation and test with a real till before opening it to users.
 - **Admin B2Pochi** (`POST /api/v1/admin/wallet/mpesa/b2pochi/pay`). It still charges the signed-in person's wallet, which staff accounts do not have. The user route works.
@@ -182,7 +204,9 @@ The sandbox shortcode is already registered for Pull Transactions, so no registr
 - **Timeout callbacks**, B2C Hakikisha and Pull Transactions registration were not exercised.
 - **Production.** Everything here ran in the sandbox.
 
-## Troubleshooting
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/bug.svg" width="22" height="22" alt="">&nbsp;Troubleshooting
 
 | Symptom | What to check |
 |---|---|
