@@ -8,6 +8,8 @@ import os
 import re
 import sys
 import time
+import urllib.error
+import urllib.request
 from decimal import Decimal
 
 sys.dont_write_bytecode = True
@@ -29,7 +31,22 @@ STATE = {"hook": base.WALLET + HOOK, "secret": "", "key": "", "simulated": 0}
 
 
 def nowpayments(path):
-    return request(API + path, headers={"x-api-key": STATE["key"]})
+    """(status, body) of one read from the sandbox. A reply that is not JSON comes back as its first words."""
+    # The service in front of NOWPayments turns away Python's own user agent with a 403.
+    ask = urllib.request.Request(API + path, headers={
+        "x-api-key": STATE["key"], "User-Agent": "brightforth-gateway-test/1.0", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(ask, timeout=60) as r:
+            status, text = r.status, r.read()
+    except urllib.error.HTTPError as e:
+        status, text = e.code, e.read()
+    except Exception as e:
+        return 0, {"message": str(e)}
+    try:
+        return status, json.loads(text)
+    except ValueError:
+        words = re.sub(r"<[^>]*>|\s+", " ", text.decode("utf-8", "replace").replace(STATE["key"], "***"))
+        return status, {"message": " ".join(words.split())[:200]}
 
 
 def notify(data, secret=None):
@@ -200,7 +217,7 @@ def main():
         sys.exit("x NOWPAYMENTS_BASE_URL is not the sandbox. This test moves money, so it stops here.")
     status, reply = nowpayments("/v1/merchant/coins")
     if status != 200:
-        sys.exit(f"x The NOWPayments SANDBOX refused the API key ({status}): {why(reply)}\n  Use a key from account-sandbox.nowpayments.io")
+        sys.exit(f"x The NOWPayments sandbox answered {status}: {why(reply) or reply}\n  The key in .env has to be one made at account-sandbox.nowpayments.io")
     say("PASS", "NOWPayments sandbox accepts the API key")
 
     old = env.get(CALLBACK)
