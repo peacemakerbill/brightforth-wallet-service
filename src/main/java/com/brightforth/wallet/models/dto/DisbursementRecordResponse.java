@@ -20,6 +20,7 @@ public class DisbursementRecordResponse {
     private String userId;
     private BigDecimal amount;
     private BigDecimal totalDebited;
+    private BigDecimal totalDebitedUsd;
     private BigDecimal commissionRate;
 
     /** Plain currency code (e.g. "KES", "USD") - matches Disbursement.currency's own type, not the Currency enum. */

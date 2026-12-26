@@ -599,6 +599,7 @@ public class DisbursementService {
         r.setUserId(d.getUserId());
         r.setAmount(d.getAmount());
         r.setTotalDebited(d.getTotalDebited());
+        r.setTotalDebitedUsd(d.getTotalDebitedUsd());
         r.setCommissionRate(d.getCommissionRate());
         r.setCurrency(d.getCurrency());
         r.setNativeAmount(d.getNativeAmount());
