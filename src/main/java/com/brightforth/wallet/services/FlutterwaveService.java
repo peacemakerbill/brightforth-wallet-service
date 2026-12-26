@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Set;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -286,10 +288,82 @@ public class FlutterwaveService {
         return null;
     }
 
-    /** Flutterwave puts the reason for a refusal under error.message. */
+    /** Flutterwave puts the reason for a refusal under error.message, and names the fields it refused beside it. */
     private static String errorOf(JsonNode node, String fallback) {
         String message = node.path("error").path("message").asString("");
-        return message.isBlank() ? node.path("message").asString(fallback) : message;
+        if (message.isBlank()) {
+            message = node.path("message").asString(fallback);
+        }
+        List<String> details = new ArrayList<>();
+        for (JsonNode error : node.path("error").path("validation_errors")) {
+            details.add(error.path("message").asString(""));
+        }
+        return details.isEmpty() ? message : message + ": " + String.join(", ", details);
+    }
+
+    private static boolean refusedNetwork(JsonNode node) {
+        for (JsonNode error : node.path("error").path("validation_errors")) {
+            if (error.path("field_name").asString("").endsWith(".network")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final List<String> MPESA_NAMES = List.of("mps", "mpesa", "safaricom");
+
+    private static String letters(String text) {
+        return text.toLowerCase().replaceAll("[^a-z0-9]", "");
+    }
+
+    /** The country of a number, among those Flutterwave pays mobile money in. */
+    private static String countryOf(String msisdn) {
+        Map<String, String> codes = Map.ofEntries(Map.entry("254", "KE"), Map.entry("233", "GH"), Map.entry("256", "UG"),
+                Map.entry("255", "TZ"), Map.entry("250", "RW"), Map.entry("260", "ZM"), Map.entry("265", "MW"),
+                Map.entry("251", "ET"), Map.entry("225", "CI"), Map.entry("221", "SN"), Map.entry("237", "CM"),
+                Map.entry("242", "CG"), Map.entry("241", "GA"), Map.entry("235", "TD"));
+        String digits = msisdn.replaceAll("\\D", "");
+        if (digits.startsWith("20")) {
+            return "EG";
+        }
+        return digits.length() < 3 ? "" : codes.getOrDefault(digits.substring(0, 3), "");
+    }
+
+    /**
+     * The values from Flutterwave's own network list that match what was asked for, best first. M-Pesa goes by several
+     * names. When the list cannot be read or nothing matches, the typed value is sent and Flutterwave decides.
+     */
+    private List<String> networkCandidates(String msisdn, String network) {
+        String wanted = letters(network);
+        Set<String> found = new LinkedHashSet<>();
+        String country = countryOf(msisdn);
+        if (!country.isEmpty()) {
+            try {
+                JsonNode listed = objectMapper.readTree(get("/mobile-networks?country=" + country)).path("data");
+                for (JsonNode item : listed) {
+                    String value = item.path("network").asString("");
+                    if (!value.isBlank()
+                            && (letters(value).equals(wanted) || letters(item.path("name").asString("")).equals(wanted))) {
+                        found.add(value);
+                    }
+                }
+                if (MPESA_NAMES.contains(wanted)) {
+                    for (JsonNode item : listed) {
+                        String value = item.path("network").asString("");
+                        if (!value.isBlank() && (MPESA_NAMES.contains(letters(value))
+                                || letters(item.path("name").asString("")).contains("mpesa"))) {
+                            found.add(value);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Flutterwave network list could not be read for {}: {}", country, e.getMessage());
+            }
+        }
+        if (found.isEmpty()) {
+            found.add(network);
+        }
+        return new ArrayList<>(found);
     }
 
     // Verify a charge
@@ -413,9 +487,23 @@ public class FlutterwaveService {
             body.put("narration", narration != null ? narration : "brightforth wallet disbursement");
             body.put("payment_instruction", paymentInstruction);
 
-            String responseBody = post("/direct-transfers", body, reference);
-            log.info("Flutterwave direct-transfer response: reference={} body={}", reference, LogSafe.body(responseBody));
-            JsonNode node = objectMapper.readTree(responseBody);
+            if (List.of("XAF", "XOF").contains(destinationCurrency.toUpperCase())) {
+                mobileMoney.put("country", countryOf(msisdn));
+            }
+
+            // Flutterwave refuses a network it does not know before creating anything, so the next spelling is safe to try.
+            List<String> networks = networkCandidates(msisdn, network);
+            JsonNode node = null;
+            for (int attempt = 0; attempt < networks.size(); attempt++) {
+                mobileMoney.put("network", networks.get(attempt));
+                String responseBody = post("/direct-transfers", body, attempt == 0 ? reference : reference + "n" + attempt);
+                log.info("Flutterwave direct-transfer response: reference={} network={} body={}",
+                        reference, networks.get(attempt), LogSafe.body(responseBody));
+                node = objectMapper.readTree(responseBody);
+                if (!refusedNetwork(node)) {
+                    break;
+                }
+            }
 
             String envelopeStatus = node.path("status").asString("");
             if (!"success".equals(envelopeStatus)) {

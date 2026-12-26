@@ -186,6 +186,9 @@ def gateway_balance(admin):
 
 def payout(user, network, number):
     print("\n5. Withdrawal to mobile money (KES 100)")
+    code, answer = flutterwave("/mobile-networks?country=KE")
+    listed = [f"{n.get('network')} ({n.get('name')})" for n in answer.get("data", [])] if code == 200 else []
+    print("  Flutterwave's networks for Kenya:", ", ".join(listed) or f"could not be read ({code} {why(answer)})")
     before = balance(user)
     mark = base.log_size()
     status, reply = base.call(user, "POST", "/api/v1/disbursements", {
