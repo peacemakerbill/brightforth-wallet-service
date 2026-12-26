@@ -76,13 +76,15 @@ public class PhoneOwnerService {
         }
 
         String match = null;
+        Integer percent = null;
         String expected = request.getExpectedName();
         if (answer.isFound() && expected != null && !expected.isBlank()) {
             match = MaskedNameMatcher.fits(expected, answer.getFirstName(), answer.getMiddleName(), answer.getLastName())
                     ? "MATCH" : "NO_MATCH";
+            percent = MaskedNameMatcher.percent(expected, answer.getFirstName(), answer.getMiddleName(), answer.getLastName());
         }
         log.info("B2C Hakikisha check by user={} found={} match={} fromStore={}", userId, answer.isFound(), match, fromStore);
-        return answer.forCaller(match, fromStore);
+        return answer.forCaller(match, percent, fromStore);
     }
 
     /** The answer saved in the database, when M-Pesa confirmed it recently enough, so a restart does not forget it. */

@@ -24,17 +24,19 @@ public class PhoneOwnerResponse {
     private String message;
     /** MATCH or NO_MATCH when an expected name was sent and a name was found, otherwise null. */
     private String nameMatch;
+    /** How much of Safaricom's name the expected name confirms, 0 to 100, sent with nameMatch. */
+    private Integer matchPercent;
     /** True when this answer came from the short lived store instead of a fresh call to Safaricom. */
     private boolean fromStore;
 
     public PhoneOwnerResponse(boolean found, String phoneNumber, String firstName, String middleName, String lastName,
                               String displayName, String message) {
-        this(found, phoneNumber, firstName, middleName, lastName, displayName, message, null, false);
+        this(found, phoneNumber, firstName, middleName, lastName, displayName, message, null, null, false);
     }
 
     /** A copy for one caller, with the comparison against the name that caller expects. */
-    public PhoneOwnerResponse forCaller(String nameMatch, boolean fromStore) {
+    public PhoneOwnerResponse forCaller(String nameMatch, Integer matchPercent, boolean fromStore) {
         return new PhoneOwnerResponse(found, phoneNumber, firstName, middleName, lastName, displayName, message,
-                nameMatch, fromStore);
+                nameMatch, matchPercent, fromStore);
     }
 }

@@ -62,6 +62,42 @@ public final class MaskedNameMatcher {
         return firstFound && (!extra || (full.isEmpty() && initials.isEmpty()));
     }
 
+    /**
+     * How much of the name Safaricom holds the typed name confirms, from 0 to 100. A name matched in full counts whole.
+     * A hidden name whose first letter matches counts half, because only that letter can be checked.
+     * It is shown to the person; {@link #fits} still decides whether the names agree.
+     */
+    public static int percent(String typed, String first, String middle, String last) {
+        List<String> wanted = words(typed, PLAIN);
+        List<String> held = new ArrayList<>();
+        for (String part : new String[] {first, middle, last}) {
+            held.addAll(words(part, WITH_STARS));
+        }
+        if (held.isEmpty()) {
+            return 0;
+        }
+        int names = held.size();
+        int points = 0;
+        List<String> left = new ArrayList<>();
+        for (String w : wanted) {
+            if (held.remove(w)) {
+                points += 100;
+            } else {
+                left.add(w);
+            }
+        }
+        for (String w : left) {
+            for (int i = 0; i < held.size(); i++) {
+                if (held.get(i).indexOf('*') >= 0 && held.get(i).charAt(0) == w.charAt(0)) {
+                    held.remove(i);
+                    points += 50;
+                    break;
+                }
+            }
+        }
+        return Math.round((float) points / names);
+    }
+
     private static List<String> words(String text, Pattern splitter) {
         List<String> out = new ArrayList<>();
         if (text == null) {
