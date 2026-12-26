@@ -73,7 +73,8 @@ public class CallbackRequestLoggingFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
-        return !CALLBACK_PATHS.contains(request.getServletPath());
+        // A GET is someone checking the address, not a provider calling it.
+        return "GET".equals(request.getMethod()) || !CALLBACK_PATHS.contains(request.getServletPath());
     }
 
     @Override

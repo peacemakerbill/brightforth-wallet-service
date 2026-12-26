@@ -116,6 +116,19 @@ public class PaymentCallbackController {
 	 * unaffected by the resultCode type fix described in the class javadoc
 	 * above, and stk.getResultCode() != 0 below is unchanged.
 	 */
+	/**
+	 * A reachability check for the M-Pesa callback addresses, for someone testing a tunnel or a firewall. It reads and changes
+	 * nothing. Safaricom sends its results by POST, to the methods below.
+	 */
+	@GetMapping({"/stk-callback", "/c2b-validation", "/c2b-confirmation", "/mpesa/pull/callback",
+			"/mpesa/b2c/result", "/mpesa/b2c/timeout", "/mpesa/b2b/result", "/mpesa/b2b/timeout",
+			"/mpesa/balance/result", "/mpesa/balance/timeout",
+			"/mpesa/transactionstatus/result", "/mpesa/transactionstatus/timeout",
+			"/mpesa/reversal/result", "/mpesa/reversal/timeout", "/mpesa/b2pochi/result", "/mpesa/b2pochi/timeout"})
+	public Map<String, String> callbackReady() {
+		return Map.of("status", "ready");
+	}
+
 	@PostMapping("/stk-callback")
 	public ResponseEntity<ApiResponse<Void>> handleMpesaCallback(@RequestBody MpesaStkCallbackRequest callback) {
 		MpesaStkCallbackRequest.StkCallback stk = callback.getBody().getStkCallback();
