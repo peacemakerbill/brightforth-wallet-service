@@ -248,7 +248,7 @@ public class DisbursementService {
         ProviderResult result = switch (provider) {
             case "STRIPE" -> stripeDisbursementService.disburseStripe(request, destination, reference);
             case "PAYPAL" -> paypalDisbursementService.disbursePaypal(request, destination);
-            case "NOWPAYMENTS" -> nowPaymentsDisbursementService.disburseNowPayments(request, destination, reference);
+            case "NOWPAYMENTS" -> nowPaymentsDisbursementService.disburseNowPayments(request, destination, reference, disbursement);
             default -> new ProviderResult(false, "Unsupported provider: " + provider, null);
         };
 

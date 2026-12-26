@@ -48,7 +48,8 @@ public class NowPaymentsDisbursementService {
      * creation and PENDING-status handling, identical across Stripe/
      * PayPal/NOWPayments, so it isn't duplicated here.
      */
-    public ProviderResult disburseNowPayments(DisbursementRequest request, String address, String idempotencyKey) {
+    public ProviderResult disburseNowPayments(DisbursementRequest request, String address, String idempotencyKey,
+                                              Disbursement disbursement) {
         try {
             NowPaymentsService.EstimateResult estimate = nowPaymentsService.getEstimatedAmount(
                     request.getAmount(), "usd", request.getNowPaymentsCurrency());
@@ -68,7 +69,8 @@ public class NowPaymentsDisbursementService {
                     address, request.getAmount(), request.getNowPaymentsCurrency(),
                     estimate.estimatedAmount(), result.payoutId());
             String sent = request.getNowPaymentsCurrency().toUpperCase() + " " + estimate.estimatedAmount();
-            boolean confirmed = confirmAutomatically(result.payoutId());
+            disbursement.setProviderBatchId(result.batchId());
+            boolean confirmed = confirmAutomatically(result.batchId());
             return new ProviderResult(true,
                     confirmed
                             ? "NOWPayments payout of " + sent + " is confirmed and on its way. "
@@ -88,17 +90,17 @@ public class NowPaymentsDisbursementService {
      * secret is not valid, or when NOWPayments refuses the code. In those cases the payout still exists and waits
      * for a code sent to verifyNowPaymentsDisbursement.
      */
-    private boolean confirmAutomatically(String payoutId) {
+    private boolean confirmAutomatically(String batchId) {
         String secret = nowPaymentsConfig.getPayoutTotpSecret();
         if (secret == null || secret.isBlank()) {
             return false;
         }
         try {
             long now = java.time.Instant.now().getEpochSecond();
-            if (nowPaymentsService.verifyPayout(payoutId, Totp.code(secret, now))) {
+            if (nowPaymentsService.verifyPayout(batchId, Totp.code(secret, now))) {
                 return true;
             }
-            return nowPaymentsService.verifyPayout(payoutId, Totp.code(secret, now - 30));
+            return nowPaymentsService.verifyPayout(batchId, Totp.code(secret, now - 30));
         } catch (IllegalArgumentException e) {
             log.error("NOWPAYMENTS_PAYOUT_TOTP_SECRET is not a valid base32 secret, so payouts need a code sent by hand");
             return false;
@@ -246,7 +248,8 @@ public class NowPaymentsDisbursementService {
                     "This disbursement is already " + d.getStatus() + " - nothing left to verify.");
         }
 
-        boolean verified = nowPaymentsService.verifyPayout(d.getProviderReference(), verificationCode);
+        String batchId = d.getProviderBatchId() != null ? d.getProviderBatchId() : d.getProviderReference();
+        boolean verified = nowPaymentsService.verifyPayout(batchId, verificationCode);
         if (!verified) {
             throw new IllegalStateException(
                     "NOWPayments rejected the verification code - check it's correct and hasn't expired.");

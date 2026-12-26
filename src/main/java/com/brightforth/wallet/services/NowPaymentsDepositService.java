@@ -162,6 +162,15 @@ public class NowPaymentsDepositService {
      */
     @Transactional
     public void creditWalletFromNowPaymentsCallback(String orderId, String paymentId) {
+        synchronized (creditLocks[Math.floorMod(orderId.hashCode(), creditLocks.length)]) {
+            creditOnce(orderId, paymentId);
+        }
+    }
+
+    /** One lock per order. This holds for a single wallet instance. */
+    private final Object[] creditLocks = java.util.stream.IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();
+
+    private void creditOnce(String orderId, String paymentId) {
         Deposit deposit = depositRepository.findByReference(orderId).orElse(null);
 
         if (deposit == null) {

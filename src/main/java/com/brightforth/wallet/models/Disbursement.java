@@ -184,6 +184,9 @@ public class Disbursement {
      */
     private String flutterwaveRecipientId;
 
+    /** NOWPayments only: the payout batch, which is what gets confirmed with a code. */
+    private String providerBatchId;
+
     @CreatedDate
     private LocalDateTime createdAt;
 }

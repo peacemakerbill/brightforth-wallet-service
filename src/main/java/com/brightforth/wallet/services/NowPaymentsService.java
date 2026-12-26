@@ -64,7 +64,7 @@ public class NowPaymentsService {
     public record PaymentStatusResult(boolean success, String paymentStatus, String actuallyPaid, String message) {
     }
 
-    public record CreatePayoutResult(boolean success, String payoutId, String status, String message) {
+    public record CreatePayoutResult(boolean success, String payoutId, String batchId, String status, String message) {
     }
 
     public record PayoutStatusResult(boolean success, String status, String message) {
@@ -304,31 +304,32 @@ public class NowPaymentsService {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful()) {
                     log.warn("NOWPayments createPayout failed: status={} body={}", response.code(), LogSafe.body(responseBody));
-                    return new CreatePayoutResult(false, null, null,
+                    return new CreatePayoutResult(false, null, null, null,
                             "NOWPayments createPayout failed (" + response.code() + "): " + responseBody);
                 }
 
-                // Response wraps the single withdrawal under "withdrawals":
-                // [{...}] - same shape as the request, per NOWPayments'
-                // batch-oriented design. Not independently confirmed
-                // against a live sandbox response at the time this was
-                // written - verify the actual field path once you can hit
-                // the real endpoint, and adjust if it differs.
+                // A payout is a batch of withdrawals. The batch id confirms it (POST /v1/payout/{batch}/verify);
+                // the withdrawal id is what notifications and status checks use.
                 JsonNode node = objectMapper.readTree(responseBody);
                 JsonNode first = node.path("withdrawals").isArray() && node.path("withdrawals").size() > 0
                         ? node.path("withdrawals").get(0)
                         : node;
 
                 String payoutId = first.path("id").asString(null);
+                String batchId = first.path("batch_withdrawal_id").asString(node.path("id").asString(payoutId));
+                if (payoutId == null) {
+                    log.warn("NOWPayments createPayout answered without a payout id: {}", LogSafe.body(responseBody));
+                    return new CreatePayoutResult(false, null, null, null, "NOWPayments did not return a payout id");
+                }
                 String status = first.path("status").asString(null);
 
                 log.info("NOWPayments payout created: payoutId={} uniqueExternalId={} address={} amount={} {} status={}",
                         payoutId, uniqueExternalId, address, amount, currency, status);
-                return new CreatePayoutResult(true, payoutId, status, "Payout created - awaiting verification");
+                return new CreatePayoutResult(true, payoutId, batchId, status, "Payout created - awaiting verification");
             }
         } catch (Exception e) {
             log.error("NOWPayments createPayout error: {}", e.getMessage(), e);
-            return new CreatePayoutResult(false, null, null, "NOWPayments createPayout error: " + e.getMessage());
+            return new CreatePayoutResult(false, null, null, null, "NOWPayments createPayout error: " + e.getMessage());
         }
     }
 
@@ -338,7 +339,7 @@ public class NowPaymentsService {
      * support docs: if this isn't called within roughly 1 hour of
      * creation, the payout is automatically rejected.
      */
-    public boolean verifyPayout(String payoutId, String verificationCode) {
+    public boolean verifyPayout(String batchId, String verificationCode) {
         try {
             String token = getAuthToken();
 
@@ -346,7 +347,7 @@ public class NowPaymentsService {
             String json = objectMapper.writeValueAsString(body);
             RequestBody requestBody = RequestBody.create(json, MediaType.parse("application/json"));
             Request request = new Request.Builder()
-                    .url(config.getBaseUrl() + "/v1/payout/" + payoutId + "/verify")
+                    .url(config.getBaseUrl() + "/v1/payout/" + batchId + "/verify")
                     .addHeader("Authorization", "Bearer " + token)
                     .addHeader("x-api-key", config.getApiKey())
                     .addHeader("Content-Type", "application/json")
@@ -356,15 +357,15 @@ public class NowPaymentsService {
             try (Response response = httpClient.newCall(request).execute()) {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful()) {
-                    log.warn("NOWPayments verifyPayout failed: payoutId={} status={} body={}",
-                            payoutId, response.code(), LogSafe.body(responseBody));
+                    log.warn("NOWPayments verifyPayout failed: batchId={} status={} body={}",
+                            batchId, response.code(), LogSafe.body(responseBody));
                     return false;
                 }
-                log.info("NOWPayments payout verified: payoutId={}", payoutId);
+                log.info("NOWPayments payout verified: batchId={}", batchId);
                 return true;
             }
         } catch (Exception e) {
-            log.error("NOWPayments verifyPayout error: payoutId={} {}", payoutId, e.getMessage(), e);
+            log.error("NOWPayments verifyPayout error: batchId={} {}", batchId, e.getMessage(), e);
             return false;
         }
     }
@@ -390,6 +391,13 @@ public class NowPaymentsService {
                             "NOWPayments getPayoutStatus failed (" + response.code() + "): " + responseBody);
                 }
                 JsonNode node = objectMapper.readTree(responseBody);
+                // Answered as one withdrawal, a list of them, or a batch holding them.
+                if (node.path("withdrawals").isArray()) {
+                    node = node.path("withdrawals");
+                }
+                if (node.isArray()) {
+                    node = node.path(0);
+                }
                 return new PayoutStatusResult(true, node.path("status").asString(null), "OK");
             }
         } catch (Exception e) {
@@ -477,11 +485,7 @@ public class NowPaymentsService {
      * tested), which blocked this balance check entirely even though
      * /v1/balance itself never needed that token in the first place.
      *
-     * Response shape genuinely still unconfirmed, unlike the auth
-     * mechanism above - parsed defensively below (currency code as the
-     * key, whatever numeric fields are actually present as the values),
-     * with the raw response logged so the actual shape is visible the
-     * first time this actually runs against sandbox.
+     * The answer is one entry per coin, each with an amount and a pending amount.
      */
     public BalanceResult getBalance() {
         try {
@@ -515,26 +519,23 @@ public class NowPaymentsService {
                             "NOWPayments getBalance failed (" + response.code() + "): " + responseBody);
                 }
 
-                log.info("NOWPayments balance response (shape unconfirmed - see javadoc): {}", LogSafe.body(responseBody));
                 JsonNode node = objectMapper.readTree(responseBody);
                 java.util.List<CurrencyBalanceEntry> result = new java.util.ArrayList<>();
-
-                // Defensive parse - tries the most likely shapes without
-                // assuming one specific structure, since this wasn't
-                // confirmed against real docs the way other endpoints were.
-                for (Map.Entry<String, JsonNode> field : node.properties()) {
-                    JsonNode value = field.getValue();
-                    if (value.isNumber() || (value.isString() && value.asString().matches("-?\\d+(\\.\\d+)?"))) {
-                        Map<String, BigDecimal> amounts = new java.util.LinkedHashMap<>();
-                        amounts.put("balance", new BigDecimal(value.asString()));
-                        result.add(new CurrencyBalanceEntry(field.getKey().toUpperCase(), amounts));
+                // Each coin is {"amount": n, "pendingAmount": n}.
+                for (Map.Entry<String, JsonNode> coin : node.properties()) {
+                    Map<String, BigDecimal> amounts = new java.util.LinkedHashMap<>();
+                    if (coin.getValue().has("amount")) {
+                        amounts.put("balance", new BigDecimal(coin.getValue().path("amount").asString("0")));
+                        amounts.put("pending", new BigDecimal(coin.getValue().path("pendingAmount").asString("0")));
+                    } else if (coin.getValue().isNumber()) {
+                        amounts.put("balance", new BigDecimal(coin.getValue().asString()));
+                    } else {
+                        continue;
                     }
+                    result.add(new CurrencyBalanceEntry(coin.getKey().toUpperCase(), amounts));
                 }
 
-                return new BalanceResult(true, result,
-                        result.isEmpty()
-                                ? "Call succeeded but no balances parsed from the response - check the raw log line above for the actual shape"
-                                : "OK");
+                return new BalanceResult(true, result, result.isEmpty() ? "No coins are held yet" : "OK");
             }
         } catch (Exception e) {
             log.error("NOWPayments getBalance error: {}", e.getMessage(), e);

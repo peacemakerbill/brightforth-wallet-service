@@ -1,18 +1,24 @@
 #!/usr/bin/env python3
-"""Puts the Flutterwave instructions from .env.example into your .env. Your values are kept and never printed."""
+"""Puts the provider notes from .env.example into your .env. Your values are kept and never printed."""
 import os
 import re
 import subprocess
 import sys
 
-SERVICE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+SERVICE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 ENV = os.path.join(SERVICE, ".env")
 EXAMPLE = os.path.join(SERVICE, ".env.example")
-SETTING = re.compile(r"^\s*(?:#\s*)?(?:export\s+)?(FLUTTERWAVE_[A-Z_]+)\s*=")
+SECTIONS = ("FLUTTERWAVE", "NOWPAYMENTS")
+
+
+def setting(name):
+    return re.compile(rf"^\s*(?:#\s*)?(?:export\s+)?({name}_[A-Z_]+)\s*=")
+
 # Comments earlier versions of .env.example carried in this section.
 OLD = {"# Optional. Cards, bank transfer and mobile money.", "# Where Flutterwave sends the browser afterwards.",
        "# The currency your Flutterwave balance holds. Payouts are taken from it. Empty means KES.",
-       "# Only a test sets this."}
+       "# Only a test sets this.", "# Optional. Crypto payments and payouts.",
+       "# The address NOWPayments calls with payment updates."}
 
 # The longer notes this section had for a while.
 LONGER = {
@@ -57,24 +63,24 @@ def read(path):
         return f.read()
 
 
-def section(text):
+def section(text, name):
     lines = text.splitlines()
-    start = lines.index("# FLUTTERWAVE")
-    last = max(i for i, line in enumerate(lines) if SETTING.match(line))
+    start = lines.index("# " + name)
+    last = max(i for i, line in enumerate(lines) if setting(name).match(line))
     return lines[start:last + 1]
 
 
-def merged(env_text, block):
-    lines = env_text.splitlines()
+def merged(lines, block, name):
+    own = setting(name)
     ours = {}
     for line in lines:
-        found = SETTING.match(line)
+        found = own.match(line)
         # A line that is set wins over a commented one.
         if found and (not line.lstrip().startswith("#") or found.group(1) not in ours
                       or ours[found.group(1)].lstrip().startswith("#")):
             ours[found.group(1)] = line
-    known = OLD | LONGER | {line for line in block if line.startswith("#") and not SETTING.match(line)}
-    drop = {i for i, line in enumerate(lines) if SETTING.match(line) or line.strip() == "# FLUTTERWAVE"}
+    known = OLD | LONGER | {line for line in block if line.startswith("#") and not own.match(line)}
+    drop = {i for i, line in enumerate(lines) if own.match(line) or line.strip() == "# " + name}
     for i in sorted(drop):
         j = i - 1
         while j >= 0 and lines[j] in known:
@@ -83,13 +89,13 @@ def merged(env_text, block):
     at = min(drop, default=len(lines))
     used, new = set(), []
     for line in block:
-        found = SETTING.match(line)
+        found = own.match(line)
         if found:
             used.add(found.group(1))
             new.append(ours.get(found.group(1), line))
         else:
             new.append(line)
-    new += [line for name, line in ours.items() if name not in used]
+    new += [line for key, line in ours.items() if key not in used]
     before = [line for i, line in enumerate(lines) if i < at and i not in drop]
     after = [line for i, line in enumerate(lines) if i > at and i not in drop]
     if before and before[-1].strip():
@@ -106,13 +112,17 @@ def main():
         sys.exit("x git does not ignore the wallet .env, so nothing was written.")
     text = read(ENV)
     end = "\r\n" if "\r\n" in text else "\n"
-    new = end.join(merged(text, section(read(EXAMPLE)))) + end
+    example = read(EXAMPLE)
+    lines = text.splitlines()
+    for name in SECTIONS:
+        lines = merged(lines, section(example, name), name)
+    new = end.join(lines) + end
     if new == text:
-        print("ok  The Flutterwave instructions are already in .env.")
+        print("ok  The notes are already in .env.")
         return
     with open(ENV, "w", encoding="utf-8", newline="") as f:
         f.write(new)
-    print("ok  Updated the Flutterwave notes in .env. Your values are unchanged.")
+    print("ok  Updated the Flutterwave and NOWPayments notes in .env. Your values are unchanged.")
 
 
 if __name__ == "__main__":
