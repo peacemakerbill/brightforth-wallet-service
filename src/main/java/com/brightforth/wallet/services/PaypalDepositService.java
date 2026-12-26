@@ -46,6 +46,7 @@ public class PaypalDepositService {
     private final DepositTransactionRecorder depositTransactionRecorder;
     private final EmailService emailService;
     private final UserNameResolver userNameResolver;
+    private final Object[] orderLocks = java.util.stream.IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();
 
     public PaymentResponse initiatePaypalDeposit(String userId, DepositRequest request,
                                                   Wallet wallet, String idempotencyKey) {
@@ -84,7 +85,10 @@ public class PaypalDepositService {
                 PaypalService.CaptureResult captureResult = new PaypalService.CaptureResult(
                         result.captureId(), result.vaultId(), result.customerId(),
                         result.payerEmail(), result.vaultStatus());
-                PaymentResponse credited = creditPaypalTransaction(deposit, captureResult);
+                PaymentResponse credited;
+                synchronized (lockFor(orderId)) {
+                    credited = creditPaypalTransaction(latest(deposit, orderId), captureResult);
+                }
                 if (credited.isSuccess()) {
                     return new PaymentResponse(true, orderId,
                             "Deposit successful using your saved PayPal account.");
@@ -174,7 +178,26 @@ public class PaypalDepositService {
         return confirmPaypalDepositInternal(deposit, orderId);
     }
 
+    /**
+     * PayPal can report one order twice at the same moment (approved, then capture completed), while the person confirms it
+     * too. One order is handled at a time and read again first, so it is credited once. This holds for a single wallet
+     * instance.
+     */
     private PaymentResponse confirmPaypalDepositInternal(Deposit deposit, String orderId) {
+        synchronized (lockFor(orderId)) {
+            return capturePaypalDeposit(latest(deposit, orderId), orderId);
+        }
+    }
+
+    private Object lockFor(String orderId) {
+        return orderLocks[Math.floorMod(orderId.hashCode(), orderLocks.length)];
+    }
+
+    private Deposit latest(Deposit deposit, String orderId) {
+        return depositRepository.findByReference(orderId).orElse(deposit);
+    }
+
+    private PaymentResponse capturePaypalDeposit(Deposit deposit, String orderId) {
         if (deposit.getStatus() == DepositStatus.SUCCESS) {
             log.info("PayPal deposit already processed for orderId={} - skipping duplicate capture", orderId);
             return new PaymentResponse(true, deposit.getId(), "Deposit already completed");
