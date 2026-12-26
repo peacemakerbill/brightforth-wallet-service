@@ -14,6 +14,43 @@ OLD = {"# Optional. Cards, bank transfer and mobile money.", "# Where Flutterwav
        "# The currency your Flutterwave balance holds. Payouts are taken from it. Empty means KES.",
        "# Only a test sets this."}
 
+# The longer notes this section had for a while.
+LONGER = {
+    '# Optional. Takes mobile money deposits and pays out to mobile money and bank accounts. Uses the v4 API.',
+    '# While the client id and secret are empty, Flutterwave stays off.',
+    '#',
+    '# GET YOUR TEST (SANDBOX) KEYS',
+    '# 1. Sign in at https://app.flutterwave.com (create an account first if you have none).',
+    '# 2. Switch the dashboard to test mode, the v4 sandbox.',
+    '# 3. Copy the client id, client secret and encryption key from the dashboard.',
+    '#    A screen that shows a public key and a secret key is v3. Switch to v4; v3 keys do not work here.',
+    '# 4. Make a secret hash yourself:  openssl rand -hex 32',
+    '#    Put it in FLUTTERWAVE_WEBHOOK_SECRET_HASH below, and put the SAME value in the dashboard (step 5).',
+    '# 5. Dashboard, Settings, Webhooks. URL: https://YOUR-PUBLIC-ADDRESS/payments/flutterwave/webhook',
+    '#    Paste the secret hash, tick the boxes, turn retries on, save. localhost is refused by Flutterwave.',
+    '#    For local testing run payment-gateway-tests/flutterwave/test_flutterwave.py: it gives you the address.',
+    '#',
+    '# GO FROM SANDBOX TO PRODUCTION (real money)',
+    "# 1. Finish Flutterwave's business verification so the account is approved for live payments.",
+    '# 2. Switch the dashboard to live. Settings, then API Keys (under Developers), v4 live keys.',
+    '#    Copy them when shown; live keys are masked afterwards.',
+    '# 3. Set FLUTTERWAVE_ENV=production and replace the client id, client secret and encryption key with the live ones.',
+    '#    Test keys are refused in production and live keys are refused in the sandbox.',
+    '# 4. Make a NEW secret hash. Set the live webhook to your permanent https address and save the same hash there.',
+    "# 5. Ask Flutterwave to whitelist your server's public IP address (Settings). Live payouts need it.",
+    '# 6. Set FLUTTERWAVE_SOURCE_CURRENCY to the currency of your live balance, and fund that balance before paying out.',
+    '# 7. Leave FLUTTERWAVE_SANDBOX_SCENARIO_KEY empty.',
+    '# 8. Restart the wallet, then make one small real deposit and withdrawal and check both arrive.',
+    '#',
+    '# sandbox or production. This chooses the Flutterwave address the wallet calls.',
+    '# Client id and client secret: the wallet signs in to Flutterwave with these. Never commit them or share them.',
+    '# Only direct card charges use it. The wallet takes mobile money, so nothing reads it yet.',
+    '# The hash you made. Proves a notification really came from Flutterwave. While empty, every notification is refused.',
+    "# Page Flutterwave returns the browser to after approval. Empty shows Flutterwave's own page.",
+    '# The currency your Flutterwave balance holds (see the dashboard, Balances). Payouts are taken from it. Empty means KES.',
+    '# Sandbox only: forces a test outcome, for example scenario:successful. The test script sets and restores it itself.',
+}
+
 
 def read(path):
     with open(path, encoding="utf-8", newline="") as f:
@@ -36,7 +73,7 @@ def merged(env_text, block):
         if found and (not line.lstrip().startswith("#") or found.group(1) not in ours
                       or ours[found.group(1)].lstrip().startswith("#")):
             ours[found.group(1)] = line
-    known = OLD | {line for line in block if line.startswith("#") and not SETTING.match(line)}
+    known = OLD | LONGER | {line for line in block if line.startswith("#") and not SETTING.match(line)}
     drop = {i for i, line in enumerate(lines) if SETTING.match(line) or line.strip() == "# FLUTTERWAVE"}
     for i in sorted(drop):
         j = i - 1
@@ -75,7 +112,7 @@ def main():
         return
     with open(ENV, "w", encoding="utf-8", newline="") as f:
         f.write(new)
-    print("ok  Added the Flutterwave instructions to .env. Your values are unchanged.")
+    print("ok  Updated the Flutterwave notes in .env. Your values are unchanged.")
 
 
 if __name__ == "__main__":
