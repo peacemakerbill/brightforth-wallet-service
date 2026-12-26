@@ -102,8 +102,7 @@ public class PaypalDisbursementService {
                 String senderName = userNameResolver.resolveNameSafely(wallet.getAccountNumber());
                 d.setSenderName(senderName);
                 disbursementRepository.save(d);
-                emailService.sendDisbursementSuccess(wallet.getAccountNumber(), d.getAmount().toPlainString(),
-                        d.getCurrency(), d.getDestination(), d.getReference(),
+                emailService.sendDisbursementSuccess(wallet.getAccountNumber(), d, wallet.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(),
                         new EmailService.DisbursementDetails("PayPal", null,
                                 senderName, wallet.getAccountNumber(), wallet.getId()));
             } else {
@@ -123,8 +122,7 @@ public class PaypalDisbursementService {
             if (d.getWalletId() != null) {
                 walletRepository.findById(d.getWalletId()).ifPresent(wallet -> {
                     String senderName = userNameResolver.resolveNameSafely(wallet.getAccountNumber());
-                    emailService.sendDisbursementFailed(wallet.getAccountNumber(),
-                            d.getAmount().toPlainString(), d.getCurrency(), reason, d.getDestination(),
+                    emailService.sendDisbursementFailed(wallet.getAccountNumber(), d, reason,
                             new EmailService.DisbursementDetails("PayPal", null,
                                     senderName, wallet.getAccountNumber(), wallet.getId()));
                 });

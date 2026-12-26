@@ -247,8 +247,7 @@ public class PullTransactionService {
                 record.getTransactionId());
 
         String exchangeRateInfo = "1 KES = " + rate.toPlainString() + " USD";
-        emailService.sendDepositConfirmation(wallet.getAccountNumber(), usdAmount.toPlainString(),
-                deposit.getCurrency().name(), deposit.getReference(), wallet.getBalance().toPlainString(),
+        emailService.sendDepositConfirmation(wallet.getAccountNumber(), deposit, wallet.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(),
                 new EmailService.DepositDetails("M-Pesa", exchangeRateInfo, record.getMsisdn(),
                         null, record.getTransactionId(), recipientName, wallet.getAccountNumber(), wallet.getId()));
 

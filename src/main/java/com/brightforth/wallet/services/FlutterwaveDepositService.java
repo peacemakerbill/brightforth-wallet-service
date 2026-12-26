@@ -259,8 +259,7 @@ public class FlutterwaveDepositService {
             exchangeRateInfo = "1 " + deposit.getPriceCurrency().toUpperCase() + " = " + impliedRate.toPlainString() + " USD";
         }
 
-        emailService.sendDepositConfirmation(wallet.getAccountNumber(), deposit.getAmount().toPlainString(),
-                deposit.getCurrency().name(), deposit.getReference(), wallet.getBalance().toPlainString(),
+        emailService.sendDepositConfirmation(wallet.getAccountNumber(), deposit, wallet.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(),
                 new EmailService.DepositDetails("Flutterwave", exchangeRateInfo, deposit.getSource(),
                         null, providerReference, recipientName, wallet.getAccountNumber(), wallet.getId()));
 

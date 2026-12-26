@@ -164,8 +164,7 @@ public class NowPaymentsDisbursementService {
                 String senderName = userNameResolver.resolveNameSafely(wallet.getAccountNumber());
                 d.setSenderName(senderName);
                 disbursementRepository.save(d);
-                emailService.sendDisbursementSuccess(wallet.getAccountNumber(), d.getAmount().toPlainString(),
-                        d.getCurrency(), d.getDestination(), d.getReference(),
+                emailService.sendDisbursementSuccess(wallet.getAccountNumber(), d, wallet.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(),
                         new EmailService.DisbursementDetails("NOWPayments", null,
                                 senderName, wallet.getAccountNumber(), wallet.getId()));
             } else {
@@ -183,8 +182,7 @@ public class NowPaymentsDisbursementService {
             if (d.getWalletId() != null) {
                 walletRepository.findById(d.getWalletId()).ifPresent(wallet -> {
                     String senderName = userNameResolver.resolveNameSafely(wallet.getAccountNumber());
-                    emailService.sendDisbursementFailed(wallet.getAccountNumber(),
-                            d.getAmount().toPlainString(), d.getCurrency(), failureReason, d.getDestination(),
+                    emailService.sendDisbursementFailed(wallet.getAccountNumber(), d, failureReason,
                             new EmailService.DisbursementDetails("NOWPayments", null,
                                     senderName, wallet.getAccountNumber(), wallet.getId()));
                 });

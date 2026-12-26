@@ -1,5 +1,11 @@
 package com.brightforth.wallet.services;
 
+import java.util.Locale;
+import java.math.RoundingMode;
+import java.math.BigDecimal;
+import com.brightforth.wallet.utils.TransactionWording;
+import com.brightforth.wallet.models.Disbursement;
+import com.brightforth.wallet.models.Deposit;
 import com.brightforth.wallet.utils.EmailAssets;
 import com.brightforth.wallet.utils.EmailTemplates;
 import com.brightforth.wallet.utils.HtmlText;
@@ -136,69 +142,105 @@ public class EmailService {
      * effect at all.
      */
     @Async
-    public void sendDepositConfirmation(String toEmail, String amount, String currency,
-                                         String reference, String newBalance, DepositDetails details) {
+    public void sendDepositConfirmation(String toEmail, Deposit deposit, String newBalance, DepositDetails details) {
+        String currency = deposit.getCurrency().name();
+        String amount = deposit.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString();
+        String method = TransactionWording.method(deposit);
+        String paid = TransactionWording.paidAmount(deposit);
+        String from = TransactionWording.phone(details.rawSource());
+        String summary = currency + " " + amount + (paid == null ? "" : " (" + paid + " paid)") + " was added to your wallet"
+                + (method == null ? "" : ". Paid by " + method)
+                + (from == null || from.isBlank() ? "." : ", from " + from + ".");
         Map<String, String> vars = new HashMap<>();
         vars.put("amount", amount);
         vars.put("currency", currency);
-        vars.put("reference", reference);
+        vars.put("reference", deposit.getReference());
         vars.put("newBalance", newBalance);
+        vars.put("summary", summary);
         vars.put("extraRows", rows(
-                "Payment Gateway", details.gateway(),
-                "Exchange Rate Used", details.exchangeRateInfo(),
-                "Sender Name", details.senderName(),
-                "Paid From", details.rawSource(),
-                "Provider Receipt", details.providerReference(),
-                "Recipient Name", details.recipientName(),
-                "Account Number", details.accountNumber(),
-                "Account ID", details.accountId()
+                "Payment method", method,
+                TransactionWording.sourceLabel(deposit), from,
+                "Sender name", details.senderName(),
+                "Amount paid", paid,
+                "Exchange rate used", details.exchangeRateInfo(),
+                deposit.getProvider() != null && deposit.getProvider().equalsIgnoreCase("MPESA") ? "M-Pesa receipt" : "Provider receipt",
+                details.providerReference(),
+                "Wallet owner", details.recipientName(),
+                "Wallet account", details.accountNumber(),
+                "Wallet ID", details.accountId()
         ));
-        heading(vars, "Deposit", "Deposit received", currency + " " + amount + " was added to your wallet.");
+        heading(vars, "Deposit", "Deposit received", summary);
         send(toEmail, "Brightforth: deposit received", "deposit-confirmation-email.html", vars);
     }
 
-    /** destination: shown exactly as given, no masking. */
+    /** newBalance is null for a company payment, which has no wallet behind it. */
     @Async
-    public void sendDisbursementSuccess(String toEmail, String amount, String currency,
-                                         String destination, String reference, DisbursementDetails details) {
+    public void sendDisbursementSuccess(String toEmail, Disbursement d, String newBalance, DisbursementDetails details) {
+        String amount = d.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString();
+        String received = TransactionWording.nativeAmount(d);
+        String name = TransactionWording.registeredName(d);
+        BigDecimal total = TransactionWording.total(d);
+        boolean business = TransactionWording.paysABusiness(d);
+        String summary = d.getCurrency() + " " + amount + (received == null ? "" : " (" + received + ")")
+                + (business ? " was paid from " : " was sent from ")
+                + (d.getWalletId() == null ? "the company account" : "your wallet")
+                + " to " + TransactionWording.destinationLabel(d) + " " + TransactionWording.destination(d)
+                + (name == null ? "." : ", registered to " + name + ".");
         Map<String, String> vars = new HashMap<>();
         vars.put("amount", amount);
-        vars.put("currency", currency);
-        vars.put("destination", destination);
-        vars.put("reference", reference);
+        vars.put("currency", d.getCurrency());
+        vars.put("destinationLabel", TransactionWording.destinationLabel(d));
+        vars.put("destination", TransactionWording.destination(d));
+        vars.put("reference", d.getReference());
+        vars.put("summary", summary);
         vars.put("extraRows", rows(
-                "Payment Gateway", details.gateway(),
-                "Exchange Rate Used", details.exchangeRateInfo(),
-                "Sender Name", details.senderName(),
-                "Account Number", details.accountNumber(),
-                "Account ID", details.accountId()
+                "Sent through", TransactionWording.method(d),
+                "Registered name", name,
+                "Account number at paybill", d.getDestinationAccount(),
+                "Amount received", received,
+                "Exchange rate used", details.exchangeRateInfo(),
+                "Fee", total == null ? null : TransactionWording.money(d.getCurrency(), total.subtract(d.getAmount())),
+                "Total taken from wallet", d.getWalletId() == null ? null
+                        : d.getTotalDebitedUsd() != null ? TransactionWording.money("USD", d.getTotalDebitedUsd())
+                        : total == null ? null : TransactionWording.money(d.getCurrency(), total),
+                "New wallet balance", newBalance == null ? null : "USD " + newBalance,
+                "M-Pesa receipt", d.getMpesaReceipt(),
+                "Sender name", details.senderName(),
+                "Wallet account", details.accountNumber(),
+                "Wallet ID", details.accountId()
         ));
-        heading(vars, "Withdrawal", "Withdrawal sent", currency + " " + amount + " was sent from your wallet.");
-        send(toEmail, "Brightforth: withdrawal sent", "disbursement-success-email.html", vars);
+        String title = business ? "Payment sent" : "Withdrawal sent";
+        heading(vars, business ? "Payment" : "Withdrawal", title, summary);
+        send(toEmail, "Brightforth: " + title.toLowerCase(Locale.ROOT), "disbursement-success-email.html", vars);
     }
 
-    /**
-     * gateway/destination in DisbursementDetails let a failure email
-     * still tell the customer which withdrawal attempt this was about,
-     * even though nothing was actually debited. destination shown
-     * exactly as given, no masking.
-     */
     @Async
-    public void sendDisbursementFailed(String toEmail, String amount, String currency, String reason,
-                                        String destination, DisbursementDetails details) {
+    public void sendDisbursementFailed(String toEmail, Disbursement d, String reason, DisbursementDetails details) {
+        String amount = d.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString();
+        String received = TransactionWording.nativeAmount(d);
+        boolean business = TransactionWording.paysABusiness(d);
+        String summary = "Your " + (business ? "payment" : "withdrawal") + " of " + d.getCurrency() + " " + amount
+                + (received == null ? "" : " (" + received + ")") + " to " + TransactionWording.destinationLabel(d) + " "
+                + TransactionWording.destination(d) + " could not be completed.";
         Map<String, String> vars = new HashMap<>();
         vars.put("amount", amount);
-        vars.put("currency", currency);
+        vars.put("currency", d.getCurrency());
         vars.put("reason", reason);
+        vars.put("summary", summary);
         vars.put("extraRows", rows(
-                "Payment Gateway", details.gateway(),
-                "Intended Destination", destination,
-                "Sender Name", details.senderName(),
-                "Account Number", details.accountNumber(),
-                "Account ID", details.accountId()
+                TransactionWording.destinationLabel(d), TransactionWording.destination(d),
+                "Sent through", TransactionWording.method(d),
+                "Registered name", TransactionWording.registeredName(d),
+                "Account number at paybill", d.getDestinationAccount(),
+                "Amount", received,
+                "Reference", d.getReference(),
+                "Sender name", details.senderName(),
+                "Wallet account", details.accountNumber(),
+                "Wallet ID", details.accountId()
         ));
-        heading(vars, "Withdrawal", "Withdrawal not completed", "Your withdrawal of " + currency + " " + amount + " could not be completed.");
-        send(toEmail, "Brightforth: withdrawal not completed", "disbursement-failed-email.html", vars);
+        String title = business ? "Payment not completed" : "Withdrawal not completed";
+        heading(vars, business ? "Payment" : "Withdrawal", title, summary);
+        send(toEmail, "Brightforth: " + title.toLowerCase(Locale.ROOT), "disbursement-failed-email.html", vars);
     }
 
     /**
@@ -221,14 +263,19 @@ public class EmailService {
     @Async
     public void sendTransferNotification(String toEmail, String amount, String currency,
                                           String counterpartyEmail, String counterpartyName,
-                                          String reference, boolean isSenderCopy) {
+                                          String reference, boolean isSenderCopy,
+                                          String description, String fee, String newBalance) {
         Map<String, String> vars = new HashMap<>();
         vars.put("amount", amount);
         vars.put("currency", currency);
         vars.put("counterpartyEmail", counterpartyEmail);
         vars.put("reference", reference);
         vars.put("extraRows", rows(
-                isSenderCopy ? "Recipient Name" : "Sender Name", counterpartyName
+                isSenderCopy ? "Recipient name" : "Sender name", counterpartyName,
+                "Sent through", "Brightforth wallet to Brightforth wallet",
+                "Note", description,
+                "Fee", fee == null ? null : currency + " " + fee,
+                "New wallet balance", newBalance == null ? null : currency + " " + newBalance
         ));
 
         if (isSenderCopy) {
@@ -241,7 +288,11 @@ public class EmailService {
             vars.put("counterpartyLabel", "Received From");
         }
 
-        heading(vars, "Transfer", vars.get("headline"), (isSenderCopy ? "You sent " : "You received ") + currency + " " + amount + ".");
+        String summary = (isSenderCopy ? "You sent " : "You received ") + currency + " " + amount
+                + (isSenderCopy ? " from your wallet to the Brightforth wallet of " : " into your wallet from the Brightforth wallet of ")
+                + (counterpartyName == null || counterpartyName.isBlank() ? counterpartyEmail : counterpartyName + " (" + counterpartyEmail + ")") + ".";
+        vars.put("summary", summary);
+        heading(vars, "Transfer", vars.get("headline"), summary);
         String subject = "Brightforth: " + (isSenderCopy ? "transfer sent" : "transfer received");
         send(toEmail, subject, "transfer-notification-email.html", vars);
     }
@@ -258,18 +309,24 @@ public class EmailService {
     @Async
     public void sendPaymentConfirmation(String toEmail, String amount, String currency,
                                          String service, String reference,
-                                         String senderName, String accountNumber, String accountId) {
+                                         String senderName, String accountNumber, String accountId,
+                                         String description, String newBalance) {
         Map<String, String> vars = new HashMap<>();
         vars.put("amount", amount);
         vars.put("currency", currency);
         vars.put("service", service);
         vars.put("reference", reference);
         vars.put("extraRows", rows(
-                "Sender Name", senderName,
-                "Account Number", accountNumber,
-                "Account ID", accountId
+                "Paid from", "Brightforth wallet balance",
+                "Payment for", description,
+                "New wallet balance", newBalance == null ? null : currency + " " + newBalance,
+                "Sender name", senderName,
+                "Wallet account", accountNumber,
+                "Wallet ID", accountId
         ));
-        heading(vars, "Payment", "Payment confirmed", "Your payment of " + currency + " " + amount + " for " + service + " has gone through.");
+        String summary = currency + " " + amount + " was paid from your wallet balance to Brightforth for " + service + ".";
+        vars.put("summary", summary);
+        heading(vars, "Payment", "Payment confirmed", summary);
         send(toEmail, "Brightforth: payment confirmed", "payment-confirmation-email.html", vars);
     }
 

@@ -493,8 +493,7 @@ public class MpesaC2BService {
         depositTransactionRecorder.record(wallet.getUserId(), wallet.getId(), usdAmount, deposit, transId);
 
         String exchangeRateInfo = "1 KES = " + rate.toPlainString() + " USD";
-        emailService.sendDepositConfirmation(wallet.getAccountNumber(), usdAmount.toPlainString(),
-                deposit.getCurrency().name(), deposit.getReference(), wallet.getBalance().toPlainString(),
+        emailService.sendDepositConfirmation(wallet.getAccountNumber(), deposit, wallet.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(),
                 new EmailService.DepositDetails("M-Pesa", exchangeRateInfo, req.getMSISDN(),
                         senderName, transId, recipientName, wallet.getAccountNumber(), wallet.getId()));
         log.info("C2B deposit processed: accountNumber={} mpesaPhoneNumber={} kesAmount={} usdAmount={} rate={} " +

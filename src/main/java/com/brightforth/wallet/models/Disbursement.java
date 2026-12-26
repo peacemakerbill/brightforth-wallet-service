@@ -108,6 +108,10 @@ public class Disbursement {
     private BigDecimal commissionRate;
 
     private String destination; // phone number, paypal email, receiver shortcode, etc.
+    /** TILL or PAYBILL for a business payment, so it can be named. Null for other payouts and older records. */
+    private String destinationKind;
+    /** The account number given at a paybill. Null otherwise. */
+    private String destinationAccount;
 
     /**
      * The wallet owner's (the sender's) real name - resolved via the

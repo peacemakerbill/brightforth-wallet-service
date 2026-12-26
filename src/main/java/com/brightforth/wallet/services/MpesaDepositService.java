@@ -167,8 +167,7 @@ public class MpesaDepositService {
         // documented use of this same field for the same purpose.
         // phoneNumber shown in full, no masking.
         String exchangeRateInfo = "1 KES = " + rate.toPlainString() + " USD";
-        emailService.sendDepositConfirmation(wallet.getAccountNumber(), usdAmount.toPlainString(),
-                deposit.getCurrency().name(), deposit.getReference(), wallet.getBalance().toPlainString(),
+        emailService.sendDepositConfirmation(wallet.getAccountNumber(), deposit, wallet.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(),
                 new EmailService.DepositDetails("M-Pesa", exchangeRateInfo, phoneNumber,
                         null, mpesaReceiptNumber, recipientName, wallet.getAccountNumber(), wallet.getId()));
 

@@ -532,8 +532,7 @@ public class StripeDepositService {
         depositTransactionRecorder.record(deposit.getUserId(), deposit.getWalletId(), amount,
                 deposit, deposit.getReference());
 
-        emailService.sendDepositConfirmation(wallet.getAccountNumber(), amount.toPlainString(),
-                deposit.getCurrency().name(), deposit.getReference(), wallet.getBalance().toPlainString(),
+        emailService.sendDepositConfirmation(wallet.getAccountNumber(), deposit, wallet.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(),
                 new EmailService.DepositDetails("Stripe", null, null,
                         null, paymentIntentId, recipientName, wallet.getAccountNumber(), wallet.getId()));
 

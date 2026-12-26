@@ -360,6 +360,8 @@ public class MpesaDisbursementService {
                 aborted.setNativeAmount(kesAmount);
                 aborted.setNativeCurrency("KES");
                 aborted.setDestination(request.getReceiverShortcode());
+                aborted.setDestinationKind(request.till() ? "TILL" : "PAYBILL");
+                aborted.setDestinationAccount(request.till() ? null : request.getAccountReference());
                 aborted.setProvider("MPESA");
                 aborted.setChannel("B2B");
                 aborted.setReference(reference);
@@ -388,6 +390,8 @@ public class MpesaDisbursementService {
         disbursement.setNativeAmount(kesAmount);
         disbursement.setNativeCurrency("KES");
         disbursement.setDestination(request.getReceiverShortcode());
+        disbursement.setDestinationKind(request.till() ? "TILL" : "PAYBILL");
+        disbursement.setDestinationAccount(request.till() ? null : request.getAccountReference());
         disbursement.setProvider("MPESA");
         disbursement.setChannel("B2B");
         disbursement.setReference(reference);
@@ -481,6 +485,8 @@ public class MpesaDisbursementService {
         disbursement.setNativeAmount(kesToSend);
         disbursement.setNativeCurrency("KES");
         disbursement.setDestination(number);
+        disbursement.setDestinationKind(kind.toUpperCase(java.util.Locale.ROOT));
+        disbursement.setDestinationAccount("PAYBILL".equalsIgnoreCase(kind) ? request.getAccountReference() : null);
         disbursement.setProvider("MPESA");
         disbursement.setChannel("B2B_WALLET");
         disbursement.setReference(reference);
@@ -620,8 +626,7 @@ public class MpesaDisbursementService {
                 String senderName = userNameResolver.resolveNameSafely(wallet.getAccountNumber());
                 d.setSenderName(senderName);
                 disbursementRepository.save(d);
-                emailService.sendDisbursementSuccess(wallet.getAccountNumber(), d.getAmount().toPlainString(),
-                        d.getCurrency(), d.getDestination(), d.getReference(),
+                emailService.sendDisbursementSuccess(wallet.getAccountNumber(), d, wallet.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(),
                         new EmailService.DisbursementDetails("M-Pesa", exchangeRateInfo,
                                 senderName, wallet.getAccountNumber(), wallet.getId()));
             } else if ("B2B".equals(d.getChannel())) {
@@ -669,8 +674,7 @@ public class MpesaDisbursementService {
             if (d.getWalletId() != null) {
                 walletRepository.findById(d.getWalletId()).ifPresent(wallet -> {
                     String senderName = userNameResolver.resolveNameSafely(wallet.getAccountNumber());
-                    emailService.sendDisbursementFailed(wallet.getAccountNumber(),
-                            d.getAmount().toPlainString(), d.getCurrency(), resultDesc, d.getDestination(),
+                    emailService.sendDisbursementFailed(wallet.getAccountNumber(), d, resultDesc,
                             new EmailService.DisbursementDetails("M-Pesa", null,
                                     senderName, wallet.getAccountNumber(), wallet.getId()));
                 });
@@ -759,12 +763,10 @@ public class MpesaDisbursementService {
         }
         for (String recipient : recipients) {
             if (success) {
-                emailService.sendDisbursementSuccess(recipient, d.getAmount().toPlainString(),
-                        d.getCurrency(), d.getDestination(), d.getReference(),
+                emailService.sendDisbursementSuccess(recipient, d, null,
                         new EmailService.DisbursementDetails("M-Pesa", null, null, null, null));
             } else {
-                emailService.sendDisbursementFailed(recipient, d.getAmount().toPlainString(),
-                        d.getCurrency(), failureReason, d.getDestination(),
+                emailService.sendDisbursementFailed(recipient, d, failureReason,
                         new EmailService.DisbursementDetails("M-Pesa", null, null, null, null));
             }
         }

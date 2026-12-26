@@ -247,8 +247,7 @@ public class PaypalDepositService {
         depositTransactionRecorder.record(deposit.getUserId(), deposit.getWalletId(), deposit.getAmount(),
                 deposit, deposit.getReference());
 
-        emailService.sendDepositConfirmation(wallet.getAccountNumber(), deposit.getAmount().toPlainString(),
-                deposit.getCurrency().name(), deposit.getReference(), wallet.getBalance().toPlainString(),
+        emailService.sendDepositConfirmation(wallet.getAccountNumber(), deposit, wallet.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(),
                 new EmailService.DepositDetails("PayPal", null, captureResult.payerEmail(),
                         null, captureResult.captureId(), recipientName, wallet.getAccountNumber(), wallet.getId()));
 

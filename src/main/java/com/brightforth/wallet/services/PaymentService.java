@@ -138,7 +138,8 @@ public class PaymentService {
 
         emailService.sendPaymentConfirmation(payment.getEmail(), amount.toPlainString(),
                 payment.getCurrency().name(), service, reference,
-                senderName, payment.getEmail(), wallet.getId());
+                senderName, payment.getEmail(), wallet.getId(), description,
+                wallet.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
 
         log.info("Payment deducted successfully: userId={} | amount={} | service={} | ref={} | initiatedBy={}",
                 userId, amount, service, reference, initiatedBy);

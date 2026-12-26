@@ -170,9 +170,12 @@ public class TransferService {
         String senderName = userNameResolver.resolveNameSafely(sender.getAccountNumber());
 
         emailService.sendTransferNotification(sender.getAccountNumber(), amount.toPlainString(),
-                transfer.getCurrency().name(), recipient.getAccountNumber(), recipientName, reference, true);
+                transfer.getCurrency().name(), recipient.getAccountNumber(), recipientName, reference, true, description,
+                totalDebit.compareTo(amount) > 0 ? totalDebit.subtract(amount).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() : null,
+                sender.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
         emailService.sendTransferNotification(recipient.getAccountNumber(), amount.toPlainString(),
-                transfer.getCurrency().name(), sender.getAccountNumber(), senderName, reference, false);
+                transfer.getCurrency().name(), sender.getAccountNumber(), senderName, reference, false, description, null,
+                recipient.getBalance().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
 
         notificationService.add(sender.getUserId(), "MONEY_OUT", "Money sent",
                 "USD " + amount.toPlainString() + " to " + recipient.getAccountNumber() + ".");

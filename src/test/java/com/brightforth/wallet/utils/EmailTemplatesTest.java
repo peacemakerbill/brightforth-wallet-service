@@ -23,6 +23,8 @@ class EmailTemplatesTest {
         v.put("reference", "QGH7ABC12");
         v.put("newBalance", "4,200.00");
         v.put("destination", "254712345678");
+        v.put("destinationLabel", "M-Pesa number");
+        v.put("summary", "KES 1,500.00 was added to your wallet.");
         v.put("reason", "The provider declined the request");
         v.put("service", "Water bill");
         v.put("counterpartyEmail", "jane@example.com");
