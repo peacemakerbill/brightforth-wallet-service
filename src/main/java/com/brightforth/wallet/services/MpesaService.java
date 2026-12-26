@@ -434,7 +434,7 @@ public class MpesaService {
         }
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("ShortCode", cfg.getShortcode() != null ? cfg.getShortcode() : config.getShortcode());
+        body.put("ShortCode", config.pullShortcode());
         body.put("RequestType", "Pull");
         body.put("NominatedNumber", cfg.getNominatedNumber());
         body.put("CallBackURL", cfg.getCallbackUrl());
@@ -464,7 +464,7 @@ public class MpesaService {
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("ShortCode", cfg.getShortcode() != null ? cfg.getShortcode() : config.getShortcode());
+        body.put("ShortCode", config.pullShortcode());
         body.put("StartDate", startDate.format(fmt));
         body.put("EndDate", endDate.format(fmt));
         body.put("OffSetValue", String.valueOf(offsetValue));

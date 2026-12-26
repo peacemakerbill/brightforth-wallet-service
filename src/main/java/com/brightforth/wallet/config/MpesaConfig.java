@@ -230,6 +230,16 @@ public class MpesaConfig {
         return baseUrl() + "/mpesa/b2c/hakikisha/v1/hakikisha";
     }
 
+    /** The shortcode payments are pulled for: MPESA_PULL_SHORTCODE, else the root shortcode. Null when neither is set. */
+    public String pullShortcode() {
+        for (String candidate : new String[] {pullTransactions.getShortcode(), shortcode}) {
+            if (candidate != null && !candidate.isBlank()) {
+                return candidate.trim();
+            }
+        }
+        return null;
+    }
+
     /** The shortcode the name check is sent for, or null when none is configured. */
     public String b2cHakikishaShortcode() {
         for (String candidate : new String[] {b2cHakikisha.getShortcode(), b2c.getShortcode(), shortcode}) {

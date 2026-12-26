@@ -63,7 +63,7 @@ public class PullTransactionService {
     /** True when the settings Pull Transactions needs are filled in, so the background run does not ask for nothing. */
     public boolean configured() {
         return filled(config.getConsumerKey()) && filled(config.getConsumerSecret())
-                && filled(config.getPullTransactions().getNominatedNumber());
+                && filled(config.pullShortcode());
     }
 
     public Page<UnmatchedPayment> unmatched(Pageable pageable) {
