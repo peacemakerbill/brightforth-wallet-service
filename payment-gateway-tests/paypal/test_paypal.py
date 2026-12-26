@@ -231,8 +231,14 @@ def main():
             else:
                 code, body = base.call(admin, "GET", "/api/v1/admin/gateway-balances/paypal")
                 data = body.get("data") or {} if isinstance(body, dict) else {}
-                good = code == 200 and data.get("balances")
-                say("PASS" if good else "FAIL", "gateway balance", str(data.get("balances") or data.get("message") or base.message(body)))
+                shown = data.get("balances") or []
+                direct, answer = paypal(token, "GET", "/v1/reporting/balances")
+                held = answer.get("balances", []) if direct == 200 and isinstance(answer, dict) else None
+                # An empty list is right when PayPal itself lists nothing, which happens with sandbox accounts.
+                good = code == 200 and held is not None and bool(shown) == bool(held)
+                detail = str(shown) if shown else "PayPal lists no balances for this sandbox account" if good else \
+                    f"wallet {code} {data.get('message') or base.message(body)}; PayPal directly {direct}, {len(held or [])} balance(s)"
+                say("PASS" if good else "FAIL", "gateway balance", detail)
         if user and "link" in only:
             link(user)
 

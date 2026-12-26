@@ -84,7 +84,8 @@ def main():
     for label, part in (("Payouts (withdrawals)", "payments/payouts"), ("Save payment methods (deposits and linking)", "vault/payment-tokens"),
                         ("Transaction search (balance)", "reporting/search")):
         print(f"  {'on ' if part in scopes else 'OFF'}  {label}")
-    print("Turn on anything marked OFF under your app's features in the dashboard, then run this again.")
+    if any(part not in scopes for part in ("payments/payouts", "vault/payment-tokens", "reporting/search")):
+        print("Turn on anything marked OFF under your app's features in the dashboard, then run this again.")
 
 
 if __name__ == "__main__":
