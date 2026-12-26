@@ -12,19 +12,17 @@ Sandbox only. No real money moves.
 
 You do not need to add a webhook. The test registers one for its temporary address and removes it afterwards.
 
-## 2. Save them
+## 2. Add them to the wallet `.env`
 
-    cd ~/MyProjects/brightforth/brightforth-wallet-service/payment-gateway-tests/paypal
-    python3 setup_paypal_env.py
+    PAYPAL_ENV=sandbox
+    PAYPAL_CLIENT_ID=your client id
+    PAYPAL_CLIENT_SECRET=your secret
 
-The values go only into the wallet's `.env`, after PayPal has accepted them.
-
-For normal use the wallet also needs `PAYPAL_WEBHOOK_ID`. The steps are written above it in `.env.example`. To add the same comment to your `.env`:
-
-    python3 setup_paypal_env.py --comments
+For normal use the wallet also needs `PAYPAL_WEBHOOK_ID`. The steps are written above it in `.env.example`.
 
 ## 3. Run the tests
 
+    cd ~/MyProjects/brightforth/brightforth-wallet-service/payment-gateway-tests/paypal
     python3 test_paypal.py
     python3 test_paypal.py --only deposit
 
@@ -43,7 +41,7 @@ zrok must be installed and enabled, as for the M-Pesa test. Use `--url https://y
 | What you see | What to do |
 |---|---|
 | credentials refused | Both values must come from the same Sandbox app |
-| `NOT_AUTHORIZED` or `PERMISSION_DENIED` | Turn the feature on in the app, wait a few minutes, run the setup again |
+| `NOT_AUTHORIZED` or `PERMISSION_DENIED` | Turn the feature on in the app, wait a few minutes, run the test again |
 | payout stays pending | PayPal's sandbox can be slow. Press Reconcile on the withdrawal later |
 | payout `UNCLAIMED` | The email is not a sandbox account |
 | signature check failed | Make sure nothing else changed `PAYPAL_WEBHOOK_ID` while the test ran |

@@ -1,27 +1,57 @@
 #!/usr/bin/env python3
 """Tests PayPal in the sandbox end to end: webhook, deposit, payout, balance and account linking."""
 import argparse
+import base64
+import json
 import os
 import re
 import sys
 import time
+import urllib.error
+import urllib.request
 import webbrowser
 from decimal import Decimal, InvalidOperation
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "mpesa"))
 import test_mpesa as base  # noqa: E402
-from setup_paypal_env import SANDBOX, set_values, token_reply  # noqa: E402
 
+SANDBOX = "https://api-m.sandbox.paypal.com"
 NAMES = ("webhook", "deposit", "payout", "balance", "link")
 EVENTS = ["CHECKOUT.ORDER.APPROVED", "PAYMENT.CAPTURE.COMPLETED", "VAULT.PAYMENT-TOKEN.CREATED"] + [
     "PAYMENT.PAYOUTS-ITEM." + s for s in
     ("SUCCEEDED", "FAILED", "DENIED", "BLOCKED", "RETURNED", "REFUNDED", "UNCLAIMED", "HELD", "CANCELED")]
 PAYOUT_WAIT = int(os.environ.get("BF_PAYOUT_WAIT", "240"))
 say = base.say
+
+
+def token_reply(client_id, secret):
+    """(status, body) of PayPal's sandbox sign in for these credentials."""
+    request = urllib.request.Request(
+        SANDBOX + "/v1/oauth2/token", data=urlencode({"grant_type": "client_credentials"}).encode(),
+        headers={"Authorization": "Basic " + base64.b64encode(f"{client_id}:{secret}".encode()).decode()}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=60) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+    except Exception as e:
+        return 0, {"error": str(e)}
+
+
+def set_webhook_id(value):
+    """Writes PAYPAL_WEBHOOK_ID in the wallet .env and leaves every other line as it is."""
+    with open(base.ENV_FILE, encoding="utf-8", newline="") as f:
+        text = f.read()
+    line = "PAYPAL_WEBHOOK_ID=" + value
+    new, n = re.subn(r"(?m)^[ \t]*(?:export[ \t]+)?PAYPAL_WEBHOOK_ID[ \t]*=[^\r\n]*", lambda m: line, text)
+    if not n:
+        new = text + ("" if text.endswith("\n") or not text else "\n") + line + "\n"
+    with open(base.ENV_FILE, "w", encoding="utf-8", newline="") as f:
+        f.write(new)
 
 
 def paypal(token, method, path, body=None):
@@ -183,15 +213,19 @@ def main():
     env = base.env_values()
     address = env.get("PAYPAL_BASE_URL", "")
     if env.get("PAYPAL_ENV", "").lower() != "sandbox" or (address and "sandbox" not in address):
-        sys.exit("x The wallet is not set to the PayPal sandbox. Run setup_paypal_env.py first.")
+        sys.exit("x The wallet is not set to the PayPal sandbox. Set PAYPAL_ENV=sandbox in its .env.")
     client_id, secret = env.get("PAYPAL_CLIENT_ID", ""), env.get("PAYPAL_CLIENT_SECRET", "")
     if not client_id or not secret:
-        sys.exit("x No PayPal credentials yet. Run setup_paypal_env.py first.")
+        sys.exit("x Add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET to the wallet .env first.")
     status, reply = token_reply(client_id, secret)
     if status != 200:
-        sys.exit(f"x PayPal refused the saved credentials ({status}). Run setup_paypal_env.py again.")
+        sys.exit(f"x PayPal refused the credentials in .env ({status}). Both must come from the same Sandbox app.")
     token = reply["access_token"]
     say("PASS", "PayPal accepts the credentials")
+    for label, part in (("Payouts", "payments/payouts"), ("Save payment methods", "vault/payment-tokens"),
+                        ("Transaction search", "reporting/search")):
+        if part not in reply.get("scope", ""):
+            print(f"! {label} looks switched off for this app. Turn it on in the PayPal dashboard.")
 
     old_hook = env.get("PAYPAL_WEBHOOK_ID", "")
     tunnel, hook, made = None, None, False
@@ -205,7 +239,7 @@ def main():
     try:
         hook, made = register_webhook(token, public + "/payments/paypal/webhook")
         say("PASS", "webhook registered with PayPal")
-        set_values({"PAYPAL_WEBHOOK_ID": hook}, [])
+        set_webhook_id(hook)
         print("Restarting the services so the wallet uses that webhook...")
         base.restart()
 
@@ -249,7 +283,7 @@ def main():
         if refused:
             say("FAIL", "webhook signatures", f"{refused} notification(s) failed PayPal's signature check")
     finally:
-        set_values({"PAYPAL_WEBHOOK_ID": old_hook}, [])
+        set_webhook_id(old_hook)
         if made:
             paypal(token, "DELETE", "/v1/notifications/webhooks/" + hook)
         if tunnel:
