@@ -143,7 +143,7 @@ def deposit(user):
         say("PASS", "payment started", intent)
         url = base.WALLET + "/pay/stripe.html#cs=" + target
         print(f"\nPay on the wallet's card page:\n  {url}")
-        print("Test card 4242 4242 4242 4242, any future date, any three digit code. Never type a real card.")
+        print("Tap a test card on the page, or type 4242 4242 4242 4242 with any future date and code. Never a real card.")
         webbrowser.open(url)
         typed = input("Press Enter once the page says Payment received (or type s to let Stripe's test card pay)... ")
         if typed.strip().lower() == "s":

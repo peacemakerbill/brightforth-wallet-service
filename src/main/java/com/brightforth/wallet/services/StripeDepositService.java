@@ -16,10 +16,8 @@ import com.brightforth.wallet.repositories.WalletRepository;
 import com.stripe.model.PaymentIntent;
 import com.stripe.model.PaymentMethod;
 import com.stripe.model.SetupIntent;
-import com.stripe.model.checkout.Session;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,13 +63,6 @@ public class StripeDepositService {
     private final UserNameResolver userNameResolver;
     private final PlatformEnvironment platformEnvironment;
     private final StripeConfig stripeConfig;
-
-    /** Where Stripe sends the browser after a card is saved. Empty means this service's own thank you page. */
-    @Value("${stripe.card-setup.success-url:}")
-    private String cardSetupSuccessUrl;
-
-    @Value("${stripe.card-setup.cancel-url:}")
-    private String cardSetupCancelUrl;
 
     /** Stripe's own test PaymentMethods: key, Stripe token, and what the person is told about each. */
     private record TestCard(String key, String token, String label, String note) {}
@@ -229,19 +220,15 @@ public class StripeDepositService {
         return customerId;
     }
 
-    /** Opens Stripe's card page for this person. The answer holds the address to open and the id to check on. */
+    /** Opens the card page for this person. The answer holds the address to open and the id to check on. */
     @Transactional
     public Map<String, String> startCardCheckout(String userId, String email, String publicBase) {
         Wallet wallet = walletRepository.findByUserId(userId)
                 .orElseThrow(() -> new WalletNotFoundException("Wallet not found. Please create a wallet first."));
-        String customerId = customerFor(wallet, email);
+        SetupIntent si = stripeService.createSetupIntent(customerFor(wallet, email));
         String base = publicBase == null ? "" : publicBase.replaceAll("/+$", "");
-        String success = cardSetupSuccessUrl != null && !cardSetupSuccessUrl.isBlank()
-                ? cardSetupSuccessUrl : base + "/pay/card-done.html?r=saved";
-        String cancel = cardSetupCancelUrl != null && !cardSetupCancelUrl.isBlank()
-                ? cardSetupCancelUrl : base + "/pay/card-done.html?r=cancelled";
-        Session session = stripeService.createCardSetupSession(customerId, userId, success, cancel);
-        return Map.of("url", session.getUrl(), "sessionId", session.getId());
+        // The secret stays after the #, which a browser never sends to any server.
+        return Map.of("url", base + "/pay/stripe.html#cs=" + si.getClientSecret(), "sessionId", si.getId());
     }
 
     /**
@@ -249,23 +236,22 @@ public class StripeDepositService {
      * saved here and the answer is saved with the card's brand and last four digits. Asking again is harmless.
      */
     @Transactional
-    public Map<String, Object> cardCheckoutStatus(String userId, String sessionId) {
+    public Map<String, Object> cardCheckoutStatus(String userId, String setupIntentId) {
         Wallet wallet = walletRepository.findByUserId(userId)
                 .orElseThrow(() -> new WalletNotFoundException("Wallet not found for userId: " + userId));
-        Session session = stripeService.retrieveCheckoutSession(sessionId);
-        if (session.getCustomer() == null || !session.getCustomer().equals(wallet.getStripeCustomerId())) {
+        SetupIntent si = stripeService.retrieveSetupIntent(setupIntentId);
+        if (si.getCustomer() == null || !si.getCustomer().equals(wallet.getStripeCustomerId())) {
             throw new IllegalArgumentException("This card page does not belong to your wallet.");
         }
         Map<String, Object> out = new LinkedHashMap<>();
-        if ("expired".equals(session.getStatus())) {
+        if ("canceled".equals(si.getStatus())) {
             out.put("status", "expired");
             return out;
         }
-        if (!"complete".equals(session.getStatus()) || session.getSetupIntent() == null) {
+        if (!"succeeded".equals(si.getStatus())) {
             out.put("status", "waiting");
             return out;
         }
-        SetupIntent si = stripeService.retrieveSetupIntent(session.getSetupIntent());
         out.put("status", "saved");
         out.putAll(saveCardFromSetupIntent(wallet, si));
         return out;

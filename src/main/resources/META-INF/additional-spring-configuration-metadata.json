@@ -414,18 +414,6 @@
 			"description": "Stripe Connect webhook signing secret (whsec_*) - verifies /payments/stripe/connect/webhook (account.updated, payout.paid, payout.failed on connected accounts). Created as a SEPARATE destination from stripe.webhook-secret above via Dashboard to Webhooks to new destination to 'Listen to events on Connected accounts' - Stripe does not deliver connected-account events to the platform webhook's destination."
 		},
 		{
-			"name": "stripe.card-setup.success-url",
-			"type": "java.lang.String",
-			"description": "Where Stripe's card page sends the browser after a card is saved. Leave empty to use this service's own thank you page. Set with STRIPE_CARD_SUCCESS_URL.",
-			"defaultValue": ""
-		},
-		{
-			"name": "stripe.card-setup.cancel-url",
-			"type": "java.lang.String",
-			"description": "Where Stripe's card page sends the browser when the person backs out of saving a card. Leave empty to use this service's own thank you page. Set with STRIPE_CARD_CANCEL_URL.",
-			"defaultValue": ""
-		},
-		{
 			"name": "paypal.client-id",
 			"type": "java.lang.String",
 			"description": "PayPal REST API client ID. Found in the PayPal Developer Dashboard under your app credentials."

@@ -78,11 +78,11 @@ Currency conversion uses the Frankfurter rate, and the rate that was used stays 
 
 <img src="docs/assets/seq-card.svg" width="100%" alt="Sequence: deposit with a card">
 
-The card form is a page of this service (`/pay/stripe.html`), built on Stripe's own fields, so card numbers go straight to Stripe. A saved card is charged without a form.
+The card form is a page of this service (`/pay/stripe.html`), built on Stripe's own fields, so card numbers go straight to Stripe. It is used both to pay and to save a card, follows the style and light or dark mode chosen in the app, and offers one-tap test cards when the publishable key is a test key. A saved card is charged without a form.
 
 #### Adding a card, and test cards in a sandbox
 
-The app (Wallet, then Cards) and this service's console (Cards) list the saved cards, set the default, remove one, and add a new one on Stripe's own page. The default card is the one a deposit charges.
+The app (Wallet, then Cards) and this service's console (Cards) list the saved cards, set the default, remove one, and add a new one on the card page. The default card is the one a deposit charges.
 
 When the service runs in a sandbox (`APP_ENV` is `sandbox`, `development` or similar, or `MPESA_ENV` is `sandbox` with `APP_ENV` empty) and `STRIPE_SECRET_KEY` starts with `sk_test_`, the same screens also list Stripe's test cards. Tapping one saves it with no typing. In production, or with a live key, the list is empty and `POST /api/v1/wallet/stripe/card-setup/simulate` refuses.
 
@@ -92,7 +92,7 @@ When the service runs in a sandbox (`APP_ENV` is `sandbox`, `development` or sim
 | Declined card | Stripe refuses it, so nothing is saved. Use it to see the error |
 | Saves, then fails when charged | Saves, but every deposit with it is declined |
 
-On Stripe's own page in test mode you can also type `4242 4242 4242 4242` with any future expiry and any security code. `4000 0000 0000 9995` is declined for insufficient funds and `4000 0000 0000 0002` is declined outright. Stripe lists more at https://docs.stripe.com/testing.
+On the card page in test mode you can also type `4242 4242 4242 4242` with any future expiry and any security code. `4000 0000 0000 9995` is declined for insufficient funds and `4000 0000 0000 0002` is declined outright. Stripe lists more at https://docs.stripe.com/testing.
 
 ### History, receipts and statements
 

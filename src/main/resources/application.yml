@@ -192,11 +192,6 @@ stripe:
   # Covers deposits (payment_intent.succeeded) and saved cards (setup_intent.succeeded).
   webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
 
-  # Where Stripe's card page sends the browser afterwards. Leave empty to use this service's own thank you page.
-  card-setup:
-    success-url: ${STRIPE_CARD_SUCCESS_URL:}
-    cancel-url: ${STRIPE_CARD_CANCEL_URL:}
-
   # Stripe Connect (bank withdrawal linking - international users only)
   # One-time manual setup required in the Dashboard before this works:
   # Settings to Connect to Onboarding options to configure which countries

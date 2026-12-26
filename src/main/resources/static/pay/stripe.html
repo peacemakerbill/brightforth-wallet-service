@@ -4,103 +4,245 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
 <title>Brightforth card payment</title>
 <style>
-:root{--bg1:#e6fbf3;--bg2:#d2f3ea;--ink:#0b3b33;--muted:#4f7a71;--primary:#0fa47f;--secondary:#2bc4d9;--danger:#d64545;--ok:#12a15e;--card:#ffffff;--line:#c3e6db}
+/* The four styles of the app, light and dark, so this page looks like the screen the person came from. */
+:root{--bg:#F5F7FA;--surface:#FFFFFF;--fill:#EAEFF5;--primary:#0070E0;--accent:#0B5FBF;--text:#0B2545;--muted:#5F6C7B;--line:#E1E7EE;--field:#B9C4D0;--card:18px;--input:14px;
+  --ink:#101014;--coral:#FF5A36;--ok:#1F7A4D;--bad:#C62828;--font:'Inter',system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+:root[data-mode=dark]{--bg:#0B1220;--surface:#121B2D;--fill:#1B2740;--primary:#0B6BD6;--accent:#5AA9FF;--text:#F1F5FB;--muted:#9AA9BF;--line:#223049;--field:#3A4C6B;--ok:#4CC38A;--bad:#FF8A80}
+:root[data-style=gallery]{--bg:#FFFFFF;--surface:#FFFFFF;--fill:#EFEFEF;--primary:#0095F6;--accent:#0074CC;--text:#111111;--muted:#737373;--line:#DBDBDB;--field:#C7C7C7;--card:14px;--input:12px}
+:root[data-style=gallery][data-mode=dark]{--bg:#000000;--surface:#0C0C0C;--fill:#262626;--primary:#0A84E0;--accent:#58AEF7;--text:#F5F5F5;--muted:#A8A8A8;--line:#262626;--field:#3E3E3E}
+:root[data-style=stream]{--bg:#FFFFFF;--surface:#F7F7F8;--fill:#EFEFF1;--primary:#E8244C;--accent:#D01C42;--text:#161823;--muted:#6E7078;--line:#E6E6E8;--field:#C9C9CE;--card:12px;--input:14px}
+:root[data-style=stream][data-mode=dark]{--bg:#000000;--surface:#121212;--fill:#242424;--primary:#E8244C;--accent:#FF4D72;--text:#FFFFFF;--muted:#8E8F96;--line:#2A2A2A;--field:#444444}
+:root[data-style=network]{--bg:#F4F2EE;--surface:#FFFFFF;--fill:#EBE8E2;--primary:#0A66C2;--accent:#0A66C2;--text:#191919;--muted:#666666;--line:#E0DDD6;--field:#B4B1AA;--card:8px;--input:8px}
+:root[data-style=network][data-mode=dark]{--bg:#0F1114;--surface:#1B1F23;--fill:#2A3036;--primary:#0A66C2;--accent:#71B7FB;--text:#EAEAEA;--muted:#9DA5AD;--line:#38434F;--field:#55616D}
 *{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{font-family:Segoe UI,Helvetica,Arial,sans-serif;color:var(--ink);background:linear-gradient(135deg,var(--bg1),var(--bg2));display:flex;align-items:center;justify-content:center;padding:20px;overflow-x:hidden}
-.wave{position:fixed;left:0;right:0;bottom:0;height:46vh;pointer-events:none}
-.wave path{animation:drift 9s ease-in-out infinite alternate}
-.wave path:nth-child(2){animation-duration:13s;animation-direction:alternate-reverse}
-@keyframes drift{from{transform:translateX(-40px)}to{transform:translateX(40px)}}
-main{position:relative;width:100%;max-width:440px;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:24px;padding:28px;box-shadow:0 18px 50px rgba(15,164,127,.18)}
-h1{margin:0 0 4px;font-size:22px}
-p.sub{margin:0 0 20px;color:var(--muted);font-size:14px}
-#card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
-button{width:100%;margin-top:18px;padding:15px;border:0;border-radius:14px;background:linear-gradient(135deg,var(--primary),var(--secondary));color:#fff;font-size:16px;font-weight:700;cursor:pointer}
-button:disabled{opacity:.55;cursor:not-allowed}
-#msg{margin-top:16px;font-size:14px;line-height:1.45;min-height:20px}
-#msg.err{color:var(--danger)}
-#msg.ok{color:var(--ok);font-weight:600}
+[hidden]{display:none !important}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:400 15px/1.55 var(--font);-webkit-font-smoothing:antialiased}
+header{background:var(--ink);border-bottom:3px solid var(--coral);padding:10px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+header img{display:block;height:44px;margin:-4px 0 -4px -10px}
+header span{display:inline-flex;align-items:center;gap:7px;color:#C9C9D1;font-size:13px;font-weight:600}
+main{width:100%;max-width:920px;margin:0 auto;padding:36px 18px 48px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:18px;align-items:start}
+@media (max-width:760px){main{grid-template-columns:minmax(0,1fr);max-width:480px;padding-top:20px}}
+section{background:var(--surface);border:1px solid var(--line);border-radius:var(--card);padding:24px;animation:rise .45s cubic-bezier(.22,1,.36,1) both}
+section + section{animation-delay:.08s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+h1{margin:0;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.amount{margin:6px 0 2px;font-size:40px;line-height:1.15;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.lead{margin:0;color:var(--muted)}
+ul{list-style:none;margin:22px 0 0;padding:18px 0 0;border-top:1px solid var(--line)}
+li{display:flex;gap:11px;margin:0 0 12px;font-size:14px}
+li svg{flex:none;margin-top:2px;color:var(--accent)}
+h2{margin:0 0 16px;font-size:16px;font-weight:700}
+label{display:block;margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
+.field{background:var(--surface);border:1px solid var(--field);border-radius:var(--input);padding:14px 15px;margin-bottom:14px;transition:border-color .12s,box-shadow .12s}
+.field.focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.field.bad{border-color:var(--bad)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.go{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px;margin-top:4px;padding:0 20px;border:0;border-radius:999px;background:var(--primary);color:#fff;font:700 15px var(--font);cursor:pointer;transition:filter .12s,transform .12s}
+.go:hover:enabled{filter:brightness(1.08)}
+.go:active:enabled{transform:scale(.99)}
+.go:disabled{opacity:.55;cursor:default}
+.spin{width:17px;height:17px;border-radius:50%;border:2.5px solid rgba(255,255,255,.4);border-top-color:#fff;animation:spin .8s linear infinite;display:none}
+.busy .spin{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+#msg{margin:12px 0 0;min-height:21px;font-size:14px;color:var(--muted)}
+#msg.err{color:var(--bad);font-weight:600}
+#test{margin-top:14px;padding-top:18px;border-top:1px dashed var(--field)}
+#test h3{display:flex;align-items:center;gap:8px;margin:0 0 3px;font-size:14px}
+#test h3 b{padding:1px 9px;border-radius:999px;background:var(--coral);color:#fff;font-size:11px;letter-spacing:.05em;text-transform:uppercase}
+#test p{margin:0 0 12px;font-size:13px;color:var(--muted)}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:420px){.cards{grid-template-columns:1fr}}
+.cards button{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 16px;border:1px solid var(--line);border-radius:999px;background:var(--fill);color:var(--text);font:600 13px var(--font);cursor:pointer;transition:border-color .12s}
+.cards button:hover:enabled{border-color:var(--primary)}
+.cards button:disabled{opacity:.55;cursor:default}
+.cards small{display:block;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.cards svg{flex:none;color:var(--accent)}
+.done{text-align:center;padding:14px 4px}
+.done svg{width:92px;height:92px;color:var(--ok)}
+.done svg circle,.done svg path{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .6s ease forwards}
+.done svg path{animation-delay:.45s;animation-duration:.4s}
+@keyframes draw{to{stroke-dashoffset:0}}
+.done h2{margin:16px 0 6px;font-size:20px}
+.done p{margin:0;color:var(--muted)}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;animation-delay:0s !important}}
 </style>
 </head>
 <body>
-<svg class="wave" viewBox="0 0 1200 300" preserveAspectRatio="none" aria-hidden="true">
-<path d="M-100,120 C150,60 350,180 600,120 S1050,60 1300,120 L1300,300 L-100,300 Z" fill="#0fa47f" fill-opacity=".16"/>
-<path d="M-100,170 C150,230 400,110 650,170 S1050,230 1300,170 L1300,300 L-100,300 Z" fill="#2bc4d9" fill-opacity=".18"/>
-</svg>
+<header>
+  <img src="logo.svg" alt="Brightforth">
+  <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FF5A36" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Secure payment</span>
+</header>
 <main>
-<h1 id="title">Pay by card</h1>
-<p class="sub">Your card details go straight to Stripe and never reach Brightforth.</p>
-<div id="card"></div>
-<button id="pay" disabled>Pay now</button>
-<div id="msg" role="status"></div>
+  <section>
+    <h1 id="title">Add money</h1>
+    <div class="amount" id="amount">&nbsp;</div>
+    <p class="lead" id="lead">To your Brightforth wallet</p>
+    <ul>
+      <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Your card details go straight to Stripe and never reach Brightforth.</span></li>
+      <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg><span>The card is kept for next time. You can remove it under Wallet, then Cards.</span></li>
+    </ul>
+  </section>
+  <section id="panel">
+    <form id="form" novalidate>
+      <h2>Card details</h2>
+      <label>Card number</label><div class="field" id="number"></div>
+      <div class="row">
+        <div><label>Expiry date</label><div class="field" id="expiry"></div></div>
+        <div><label>Security code</label><div class="field" id="cvc"></div></div>
+      </div>
+      <button class="go" id="pay" type="submit" disabled><span class="spin"></span><span id="paytext">Pay now</span></button>
+      <p id="msg" role="status"></p>
+      <div id="test" hidden>
+        <h3>Test cards <b>Test mode</b></h3>
+        <p>One tap uses the card. No real money moves.</p>
+        <div class="cards" id="cards"></div>
+      </div>
+    </form>
+    <div class="done" id="done" hidden role="status">
+      <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="50" cy="50" r="45" pathLength="1"/><path d="M30 52l14 14 27-30" pathLength="1"/></svg>
+      <h2 id="donetitle">Payment received</h2>
+      <p id="donetext">Go back to Brightforth. You can close this tab.</p>
+    </div>
+  </section>
 </main>
 <script src="https://js.stripe.com/v3/"></script>
 <script>
 (function () {
-  var msg = document.getElementById('msg');
-  var button = document.getElementById('pay');
-  function say(text, kind) { msg.textContent = text; msg.className = kind || ''; }
-
+  var $ = function (id) { return document.getElementById(id); };
   var params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  var root = document.documentElement;
+  var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  root.setAttribute('data-style', params.get('style') || 'ledger');
+  root.setAttribute('data-mode', params.get('mode') || (dark ? 'dark' : 'light'));
+
   var secret = params.get('cs');
   // A secret that starts with seti_ belongs to a SetupIntent: the card is only saved, nothing is charged.
   var saving = !!secret && secret.indexOf('seti_') === 0;
-  if (saving) {
-    document.getElementById('title').textContent = 'Save a card';
-    document.title = 'Brightforth save a card';
-    button.textContent = 'Save card';
+  var button = $('pay');
+  var stripe, number;
+
+  function say(text, kind) { $('msg').textContent = text; $('msg').className = kind || ''; }
+  function working(on) {
+    button.classList.toggle('busy', on);
+    button.disabled = on;
+    Array.prototype.forEach.call($('cards').children, function (b) { b.disabled = on; });
   }
-  if (!secret) { say('This payment link is missing its payment reference. Go back to Brightforth and start again.', 'err'); return; }
+  function finished(title, text) {
+    $('form').hidden = true;
+    $('donetitle').textContent = title;
+    $('donetext').textContent = text;
+    $('done').hidden = false;
+  }
+  function succeeded() {
+    if (saving) finished('Card saved', 'Go back to Brightforth and tap I have added it. You can close this tab.');
+    else finished('Payment received', 'Go back to Brightforth and tap the payment in Activity to check it. You can close this tab.');
+  }
+
+  if (saving) {
+    document.title = 'Brightforth save a card';
+    $('title').textContent = 'Add a card';
+    $('amount').textContent = 'Save a card';
+    $('lead').textContent = 'Nothing is charged now';
+    $('paytext').textContent = 'Save card';
+  }
+  if (!secret) { say('This link is missing its payment reference. Go back to Brightforth and start again.', 'err'); return; }
+
+  // method is either the card fields or the id of one of Stripe's test cards.
+  function confirmWith(method) {
+    working(true);
+    say(saving ? 'Saving your card' : 'Processing your payment');
+    var request = saving ? stripe.confirmCardSetup(secret, { payment_method: method })
+                         : stripe.confirmCardPayment(secret, { payment_method: method });
+    request.then(function (result) {
+      if (result.error) {
+        working(false);
+        say(result.error.message || 'That card did not go through.', 'err');
+        return;
+      }
+      var intent = result.setupIntent || result.paymentIntent;
+      if (intent && (intent.status === 'succeeded' || intent.status === 'processing')) { succeeded(); return; }
+      working(false);
+      say('Stripe has not finished with this card yet. Try again.', 'err');
+    }).catch(function () {
+      working(false);
+      say('Stripe could not be reached. Check your connection and try again.', 'err');
+    });
+  }
+
+  function fields() {
+    var css = getComputedStyle(root);
+    var colour = function (name) { return css.getPropertyValue(name).trim(); };
+    var style = { base: { fontSize: '16px', color: colour('--text'), iconColor: colour('--accent'), '::placeholder': { color: colour('--muted') } },
+                  invalid: { color: colour('--bad'), iconColor: colour('--bad') } };
+    var elements = stripe.elements();
+    var make = function (type, id, options) {
+      var element = elements.create(type, Object.assign({ style: style }, options));
+      element.mount('#' + id);
+      element.on('focus', function () { $(id).classList.add('focus'); });
+      element.on('blur', function () { $(id).classList.remove('focus'); });
+      element.on('change', function (event) {
+        $(id).classList.toggle('bad', !!event.error);
+        say(event.error ? event.error.message : '', event.error ? 'err' : '');
+      });
+      return element;
+    };
+    number = make('cardNumber', 'number', { showIcon: true, disableLink: true });
+    make('cardExpiry', 'expiry');
+    make('cardCvc', 'cvc');
+  }
+
+  function testCards() {
+    var list = [
+      ['pm_card_visa', 'Visa', '4242 4242 4242 4242'],
+      ['pm_card_mastercard', 'Mastercard', '5555 5555 5555 4444'],
+      ['pm_card_amex', 'American Express', '3782 822463 10005'],
+      ['pm_card_threeDSecure2Required', 'Asks the bank to approve', '4000 0000 0000 3220'],
+      ['pm_card_chargeDeclined', 'Declined card', '4000 0000 0000 0002']
+    ];
+    list.forEach(function (card) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>';
+      var words = document.createElement('span');
+      words.textContent = card[1];
+      var digits = document.createElement('small');
+      digits.textContent = card[2];
+      words.appendChild(digits);
+      b.appendChild(words);
+      b.addEventListener('click', function () { confirmWith(card[0]); });
+      $('cards').appendChild(b);
+    });
+    $('test').hidden = false;
+  }
 
   fetch('/payments/stripe/config')
     .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
     .then(function (res) {
-      if (!res.ok || !res.body.data || !res.body.data.publishableKey) {
-        throw new Error(res.body.message || 'Card payments are not available right now.');
-      }
-      var stripe = Stripe(res.body.data.publishableKey);
-      var card = stripe.elements().create('card', { style: { base: { fontSize: '16px', color: '#0b3b33' } } });
-      card.mount('#card');
-      button.disabled = false;
-      button.addEventListener('click', function () {
-        button.disabled = true;
-        if (saving) {
-          say('Saving your card');
-          stripe.confirmCardSetup(secret, { payment_method: { card: card } }).then(function (result) {
-            if (result.error) {
-              say(result.error.message || 'The card could not be saved.', 'err');
-              button.disabled = false;
-              return;
-            }
-            var state = result.setupIntent && result.setupIntent.status;
-            if (state === 'succeeded') {
-              say('Card saved. Go back to Brightforth and tap I have added it.', 'ok');
-            } else {
-              say('Card status: ' + state + '. Go back to Brightforth and tap I have added it in a moment.');
-            }
-          });
-          return;
-        }
-        say('Processing your payment');
-        stripe.confirmCardPayment(secret, { payment_method: { card: card } }).then(function (result) {
-          if (result.error) {
-            say(result.error.message || 'The payment did not go through.', 'err');
-            button.disabled = false;
-            return;
-          }
-          var status = result.paymentIntent && result.paymentIntent.status;
-          if (status === 'succeeded') {
-            say('Payment received. Go back to Brightforth and tap I have paid.', 'ok');
-          } else {
-            say('Payment status: ' + status + '. Go back to Brightforth and tap I have paid in a moment.');
-          }
+      var key = res.ok && res.body.data && res.body.data.publishableKey;
+      if (!key) throw new Error(res.body.message || 'Card payments are not available right now.');
+      stripe = Stripe(key);
+      var look = saving ? stripe.retrieveSetupIntent(secret) : stripe.retrievePaymentIntent(secret);
+      return look.then(function (result) {
+        if (result.error) throw new Error(result.error.message);
+        var intent = result.setupIntent || result.paymentIntent;
+        if (!saving) $('amount').textContent = intent.currency.toUpperCase() + ' ' + (intent.amount / 100).toFixed(2);
+        if (intent.status === 'succeeded') { succeeded(); return; }
+        if (intent.status === 'canceled') { finished('This payment was cancelled', 'Go back to Brightforth and start again.'); $('done').querySelector('svg').hidden = true; return; }
+        fields();
+        button.disabled = false;
+        // Stripe itself refuses the test cards with a live key, and they are not offered with one.
+        if (key.indexOf('pk_test_') === 0) testCards();
+        $('form').addEventListener('submit', function (event) {
+          event.preventDefault();
+          confirmWith({ card: number });
         });
       });
     })
-    .catch(function (error) { say(error.message, 'err'); });
+    .catch(function (error) { say(error.message || 'Card payments are not available right now.', 'err'); });
 })();
 </script>
 </body>

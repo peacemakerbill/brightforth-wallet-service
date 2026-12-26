@@ -17,7 +17,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import java.util.Map;
 
 /**
- * Adding a card to the wallet. In every environment the person types the card on Stripe's own page. In a sandbox
+ * Adding a card to the wallet. In every environment the person types the card into this service's card page, built on Stripe's fields. In a sandbox
  * deployment with Stripe test keys they can also save one of Stripe's test cards in one tap, to try the whole flow.
  */
 @RestController
@@ -33,7 +33,7 @@ public class StripeCardSetupController {
         return ResponseEntity.ok(ApiResponse.success("Card setup mode retrieved", stripeDepositService.cardSetupMode()));
     }
 
-    /** Opens Stripe's card page. Answers with the address to open and the id to check on. */
+    /** Opens the card page. Answers with the address to open and the id to check on. */
     @PostMapping("/checkout")
     public ResponseEntity<ApiResponse<Map<String, String>>> checkout(Authentication auth, HttpServletRequest request) {
         String base = ServletUriComponentsBuilder.fromContextPath(request).build().toUriString();

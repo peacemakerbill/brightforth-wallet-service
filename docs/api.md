@@ -384,7 +384,7 @@ How to read the tables:
 
 | Method | Path | Access | What it does | Body |
 |---|---|---|---|---|
-| `POST` | `/api/v1/wallet/stripe/card-setup/checkout` | signed in | Opens Stripe's card page. |  |
+| `POST` | `/api/v1/wallet/stripe/card-setup/checkout` | signed in | Opens the card page. |  |
 | `GET` | `/api/v1/wallet/stripe/card-setup/checkout/{sessionId}` | signed in | Waiting, saved or expired. |  |
 | `GET` | `/api/v1/wallet/stripe/card-setup/mode` | signed in | Whether test cards are on, and which ones, so the app shows the right options. |  |
 | `POST` | `/api/v1/wallet/stripe/card-setup/simulate` | signed in | Sandbox only. | `card` |
