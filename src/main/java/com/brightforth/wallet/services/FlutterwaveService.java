@@ -175,7 +175,7 @@ public class FlutterwaveService {
             JsonNode pmNode = objectMapper.readTree(pmResponse);
 
             if (!"success".equals(pmNode.path("status").asString(""))) {
-                String msg = pmNode.path("message").asString("Failed to create payment method");
+                String msg = errorOf(pmNode, "Failed to create payment method");
                 log.warn("Flutterwave payment-method creation failed: reference={} message={}", reference, msg);
                 return new CheckoutResult(false, null, reference, null, null, null, msg);
             }
@@ -202,7 +202,7 @@ public class FlutterwaveService {
 
             String envelopeStatus = chargeNode.path("status").asString("");
             if (!"success".equals(envelopeStatus) && !"pending".equals(envelopeStatus)) {
-                String msg = chargeNode.path("message").asString("Unknown Flutterwave error");
+                String msg = errorOf(chargeNode, "Unknown Flutterwave error");
                 log.warn("Flutterwave charge rejected: reference={} message={}", reference, msg);
                 return new CheckoutResult(false, null, reference, null, null, null, msg);
             }
@@ -265,10 +265,31 @@ public class FlutterwaveService {
         JsonNode node = objectMapper.readTree(responseBody);
 
         if (!"success".equals(node.path("status").asString(""))) {
-            throw new IllegalStateException("Failed to create Flutterwave customer: " + responseBody);
+            String existing = findCustomerByEmail(email);
+            if (existing != null) {
+                return existing;
+            }
+            throw new IllegalStateException("Flutterwave would not create the customer: " + errorOf(node, "no reason given"));
         }
 
         return node.path("data").path("id").asString(null);
+    }
+
+    private String findCustomerByEmail(String email) throws Exception {
+        // A search is a read, so it takes a fresh key: a repeated key would return an old answer.
+        String responseBody = post("/customers/search", Map.of("email", email), UUID.randomUUID().toString());
+        for (JsonNode customer : objectMapper.readTree(responseBody).path("data")) {
+            if (email.equalsIgnoreCase(customer.path("email").asString(""))) {
+                return customer.path("id").asString(null);
+            }
+        }
+        return null;
+    }
+
+    /** Flutterwave puts the reason for a refusal under error.message. */
+    private static String errorOf(JsonNode node, String fallback) {
+        String message = node.path("error").path("message").asString("");
+        return message.isBlank() ? node.path("message").asString(fallback) : message;
     }
 
     // Verify a charge
@@ -398,7 +419,7 @@ public class FlutterwaveService {
 
             String envelopeStatus = node.path("status").asString("");
             if (!"success".equals(envelopeStatus)) {
-                String msg = node.path("message").asString("Unknown transfer error");
+                String msg = errorOf(node, "Unknown transfer error");
                 log.warn("Flutterwave transfer rejected: reference={} message={}", reference, msg);
                 return new TransferResult(false, msg, null, reference);
             }
@@ -502,7 +523,7 @@ public class FlutterwaveService {
 
             String envelopeStatus = node.path("status").asString("");
             if (!"success".equals(envelopeStatus)) {
-                String msg = node.path("message").asString("Unknown transfer error");
+                String msg = errorOf(node, "Unknown transfer error");
                 log.warn("Flutterwave bank transfer rejected: reference={} message={}", reference, msg);
                 return new TransferResult(false, msg, null, reference);
             }
@@ -685,7 +706,7 @@ public class FlutterwaveService {
                 .addHeader("Authorization", "Bearer " + getAccessToken())
                 .addHeader("Content-Type", "application/json")
                 .addHeader("X-Trace-Id", UUID.randomUUID().toString())
-                .addHeader("X-Idempotency-Key", idempotencyKey);
+                .addHeader("X-Idempotency-Key", idempotencyKey.replaceAll("[^A-Za-z0-9]", ""));
 
         // SANDBOX TESTING ONLY - see FlutterwaveConfig.sandboxScenarioKey javadoc.
         if (config.getSandboxScenarioKey() != null && !config.getSandboxScenarioKey().isBlank()) {

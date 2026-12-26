@@ -185,9 +185,13 @@ public class FlutterwaveDepositService {
 
         FlutterwaveService.VerifyResult verifyResult = flutterwaveService.verifyChargeById(chargeId);
         if (!verifyResult.success()) {
-            markFlutterwaveTransactionFailed(txRef, "Charge verification failed: " + verifyResult.message());
+            String status = verifyResult.status() == null ? "" : verifyResult.status().toLowerCase();
+            if (java.util.List.of("failed", "cancelled", "canceled", "timeout", "expired").contains(status)) {
+                markFlutterwaveTransactionFailed(txRef, "Flutterwave reports that the charge did not go through (" + status + ")");
+                return new PaymentResponse(false, deposit.getId(), "This charge did not go through. Nothing was taken.");
+            }
             return new PaymentResponse(false, deposit.getId(),
-                    "Flutterwave charge verification failed: " + verifyResult.message());
+                    "Flutterwave has not approved this charge yet. Approve it on your phone, then check again.");
         }
 
         creditWalletFromFlutterwaveCallback(txRef, chargeId);
@@ -209,8 +213,16 @@ public class FlutterwaveDepositService {
      * in USD) - this method only takes txRef and a provider reference for
      * the audit trail, not an amount, so no conversion happens here.
      */
-    @Transactional
     public void creditWalletFromFlutterwaveCallback(String txRef, String providerReference) {
+        synchronized (creditLocks[Math.floorMod(txRef.hashCode(), creditLocks.length)]) {
+            creditOnce(txRef, providerReference);
+        }
+    }
+
+    /** One lock per reference. This holds for a single wallet instance. */
+    private final Object[] creditLocks = java.util.stream.IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();
+
+    private void creditOnce(String txRef, String providerReference) {
         Deposit deposit = depositRepository.findByReference(txRef).orElse(null);
 
         if (deposit == null) {

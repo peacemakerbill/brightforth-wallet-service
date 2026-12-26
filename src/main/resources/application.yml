@@ -225,13 +225,15 @@ flutterwave:
   encryption-key: ${FLUTTERWAVE_ENCRYPTION_KEY:}
   environment: ${FLUTTERWAVE_ENV:sandbox}   # "sandbox" or "production" - now DOES determine the base URL, see FlutterwaveConfig
   webhook-secret-hash: ${FLUTTERWAVE_WEBHOOK_SECRET_HASH:}
-  redirect-url: ${FLUTTERWAVE_REDIRECT_URL:${FRONTEND_URL:http://localhost:2000}/wallet}
+  redirect-url: ${FLUTTERWAVE_REDIRECT_URL:}
   # SANDBOX TESTING ONLY - see FlutterwaveConfig.sandboxScenarioKey javadoc.
   # Leave unset in production.
   sandbox-scenario-key: ${FLUTTERWAVE_SANDBOX_SCENARIO_KEY:}
   transfer:
     min-amount: 1
     max-amount: 5000
+    # The currency your Flutterwave balance holds, which payouts are taken from.
+    source-currency: ${FLUTTERWAVE_SOURCE_CURRENCY:KES}
 
 # NOWPayments (crypto)
 # No sandbox tunnel/CLI tooling exists like Stripe CLI's `stripe listen` -

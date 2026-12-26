@@ -664,11 +664,11 @@ public class PaymentCallbackController {
 				if (txRef == null || txRef.isBlank()) {
 					log.warn("Flutterwave charge.completed webhook missing data.reference - cannot reconcile");
 				} else if ("succeeded".equalsIgnoreCase(status)) {
-					// Re-verify server-side before crediting - see
-					// FlutterwaveService.verifyChargeById's javadoc.
 					flutterwaveDepositService.creditWalletFromFlutterwaveCallback(txRef, chargeId);
-				} else {
+				} else if ("failed".equalsIgnoreCase(status)) {
 					flutterwaveDepositService.markFlutterwaveTransactionFailed(txRef, "Flutterwave reported status=" + status);
+				} else {
+					log.info("Flutterwave charge not final yet: reference={} status={}", txRef, status);
 				}
 			} else if ("transfer.disburse".equals(event) && data != null) {
 				String transferId = data.path("id").asString(null);
@@ -689,6 +689,8 @@ public class PaymentCallbackController {
 
 				if (transferId == null || transferId.isBlank()) {
 					log.warn("Flutterwave transfer.disburse webhook missing data.id - cannot reconcile");
+				} else if (!"SUCCESSFUL".equalsIgnoreCase(status) && !"FAILED".equalsIgnoreCase(status)) {
+					log.info("Flutterwave transfer not final yet: transferId={} status={}", transferId, status);
 				} else {
 					boolean success = "SUCCESSFUL".equalsIgnoreCase(status);
 					flutterwaveDisbursementService.completeFlutterwaveDisbursement(transferId, success,
