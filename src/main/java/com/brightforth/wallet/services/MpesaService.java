@@ -460,7 +460,6 @@ public class MpesaService {
     }
 
     public PullTransactionResponse queryPullTransactions(LocalDateTime startDate, LocalDateTime endDate, int offsetValue) {
-        MpesaConfig.PullTransactions cfg = config.getPullTransactions();
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
         Map<String, Object> body = new LinkedHashMap<>();
