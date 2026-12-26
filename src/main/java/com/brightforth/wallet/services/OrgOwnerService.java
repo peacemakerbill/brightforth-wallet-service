@@ -37,6 +37,7 @@ public class OrgOwnerService {
 
     private final MpesaService mpesaService;
     private final MpesaConfig config;
+    private final NameCheckStore nameChecks;
     private final Map<String, Deque<Instant>> recent = new ConcurrentHashMap<>();
     private final Map<String, Kept> kept = new ConcurrentHashMap<>();
 
@@ -75,6 +76,13 @@ public class OrgOwnerService {
             return stored.answer();
         }
 
+        OrgOwnerResponse saved = nameChecks.fresh(kind, number, config.getB2cHakikisha().getKeepMinutes())
+                .map(c -> new OrgOwnerResponse(true, kind, number, c.getDisplayName(), "Registered to " + c.getDisplayName()))
+                .orElse(null);
+        if (saved != null) {
+            log.info("B2B Hakikisha check by user={} found=true fromStore=true", userId);
+            return saved;
+        }
         QueryOrgInfoRequest ask = new QueryOrgInfoRequest();
         ask.setIdentifierType(identifierType(kind));
         ask.setIdentifier(number);
@@ -85,6 +93,7 @@ public class OrgOwnerService {
             answer = new OrgOwnerResponse(true, kind, number, r.getOrganizationName(),
                     "Registered to " + r.getOrganizationName());
             remember(key, answer);
+            nameChecks.record(kind, number, r.getOrganizationName(), null, null, null, answer.getMessage(), userId);
         } else {
             String said = r.getResponseMessage() == null ? "" : r.getResponseMessage();
             boolean down = said.startsWith("Query Org Info failed");
@@ -95,6 +104,11 @@ public class OrgOwnerService {
         }
         log.info("B2B Hakikisha check by user={} found={} fromStore=false", userId, answer.isFound());
         return answer;
+    }
+
+    /** Saves a business name a payment has just confirmed with M-Pesa, so staff can see it and it is not asked for again soon. */
+    public void recordVerified(String kind, String number, String name, String checkedBy) {
+        nameChecks.record(kind, number, name, null, null, null, "Registered to " + name, checkedBy);
     }
 
     private void remember(String key, OrgOwnerResponse answer) {

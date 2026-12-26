@@ -5,9 +5,13 @@ import com.brightforth.wallet.models.dto.DepositRecordResponse;
 import com.brightforth.wallet.models.dto.DisbursementResponse;
 import com.brightforth.wallet.models.dto.PendingReconciliationItem;
 import com.brightforth.wallet.models.MpesaOperation;
+import com.brightforth.wallet.models.NameCheck;
+import com.brightforth.wallet.models.ReconciliationRun;
 import com.brightforth.wallet.services.DepositService;
 import com.brightforth.wallet.services.DisbursementService;
 import com.brightforth.wallet.services.MpesaOperationsService;
+import com.brightforth.wallet.services.NameCheckStore;
+import com.brightforth.wallet.services.ReconciliationRunService;
 import com.brightforth.wallet.services.ReconciliationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -58,6 +62,8 @@ public class AdminReconciliationController {
     private final DepositService depositService;
     private final DisbursementService disbursementService;
     private final MpesaOperationsService mpesaOperationsService;
+    private final ReconciliationRunService reconciliationRunService;
+    private final NameCheckStore nameCheckStore;
 
     /** Everything currently PENDING, across Deposit/Disbursement/Transfer/Payment/M-Pesa operations, oldest first. */
     @GetMapping("/pending")
@@ -87,6 +93,33 @@ public class AdminReconciliationController {
         PagedModel<MpesaOperation> body = new PagedModel<>(
                 mpesaOperationsService.getAllOperations(type, status, fromDate, toDate, pageable));
         return ResponseEntity.ok(ApiResponse.success("M-Pesa operations retrieved", body));
+    }
+
+    /**
+     * Checks every pending deposit and withdrawal with its payment provider now, as the Reconcile button does for one
+     * person's record, and compares every balance with its transactions. Query {@code userId} limits it to one person. The
+     * run is saved and returned.
+     */
+    @PostMapping("/run")
+    public ResponseEntity<ApiResponse<ReconciliationRun>> runReconciliation(
+            @RequestParam(required = false) String userId, Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.success("Reconciliation finished",
+                reconciliationRunService.runManual(auth.getName(), userId)));
+    }
+
+    /** Every saved run, newest first: those started by a staff member and the automatic ones that had something to check. */
+    @GetMapping("/runs")
+    public ResponseEntity<ApiResponse<PagedModel<ReconciliationRun>>> getRuns(Pageable pageable) {
+        PagedModel<ReconciliationRun> body = new PagedModel<>(reconciliationRunService.history(pageable));
+        return ResponseEntity.ok(ApiResponse.success("Reconciliation runs retrieved", body));
+    }
+
+    /** The names M-Pesa gave for phones, tills and paybills that were checked. Query {@code kind}: PHONE, TILL or PAYBILL (optional). */
+    @GetMapping("/name-checks")
+    public ResponseEntity<ApiResponse<PagedModel<NameCheck>>> getNameChecks(
+            @RequestParam(required = false) String kind, Pageable pageable) {
+        PagedModel<NameCheck> body = new PagedModel<>(nameCheckStore.list(kind, pageable));
+        return ResponseEntity.ok(ApiResponse.success("Name checks retrieved", body));
     }
 
     // Deposit resolution

@@ -83,6 +83,8 @@ public class MpesaDisbursementService {
     private final UserNameResolver userNameResolver;
     private final ExchangeRateService exchangeRateService;
     private final PendingWithdrawals pendingWithdrawals;
+    private final PhoneOwnerService phoneOwnerService;
+    private final OrgOwnerService orgOwnerService;
 
     /**
      * Comma-separated admin/finance notification emails for B2B payments -
@@ -143,6 +145,7 @@ public class MpesaDisbursementService {
         disbursement.setDestination(destination);
         disbursement.setProvider("MPESA");
         disbursement.setChannel("B2C");
+        disbursement.setVerifiedRecipientName(phoneOwnerService.knownNameFor(destination));
         disbursement.setReference(reference);
         disbursement.setStatus(DisbursementStatus.PENDING);
         disbursement.setCurrency("USD");
@@ -264,6 +267,7 @@ public class MpesaDisbursementService {
         disbursement.setDestination(phoneNumber);
         disbursement.setProvider("MPESA");
         disbursement.setChannel("B2C_POCHI");
+        disbursement.setVerifiedRecipientName(phoneOwnerService.knownNameFor(phoneNumber));
         disbursement.setReference(reference);
 
         MpesaAsyncResponse result;
@@ -366,6 +370,11 @@ public class MpesaDisbursementService {
             }
 
             verifiedRecipientName = orgInfo.getOrganizationName();
+            String verifiedIdType = request.getReceiverIdentifierTypeForVerification();
+            if ("2".equals(verifiedIdType) || "4".equals(verifiedIdType)) {
+                orgOwnerService.recordVerified("2".equals(verifiedIdType) ? "TILL" : "PAYBILL", request.getReceiverShortcode(),
+                        verifiedRecipientName, initiatedByUserId);
+            }
             verifiedChargeProfileId = orgInfo.getChargeProfileId();
             log.info("B2B Hakikisha verified receiverShortcode={} as organizationName={}",
                     request.getReceiverShortcode(), verifiedRecipientName);
@@ -490,6 +499,7 @@ public class MpesaDisbursementService {
                             + " number could not be verified, so nothing was sent.");
         }
         disbursement.setVerifiedRecipientName(org.getOrganizationName());
+        orgOwnerService.recordVerified(kind, number, org.getOrganizationName(), userId);
         disbursement.setVerifiedChargeProfileId(org.getChargeProfileId());
 
         MpesaB2BRequest send = new MpesaB2BRequest();
@@ -670,6 +680,43 @@ public class MpesaDisbursementService {
 
             log.warn("M-Pesa {} disbursement failed: id={} conversationId={} reason={}",
                     d.getChannel(), d.getId(), conversationId, resultDesc);
+        }
+    }
+
+    /**
+     * Keeps what Safaricom said about a payout when its result arrives: the M-Pesa receipt and the name the money reached.
+     * It only fills what is empty, so a repeated callback changes nothing, and it never throws, because the result itself
+     * must still be processed.
+     */
+    public void recordResultDetails(String conversationId, String receipt, java.util.Map<String, Object> details) {
+        try {
+            if (conversationId == null || conversationId.isBlank()) {
+                return;
+            }
+            disbursementRepository.findByProviderReference(conversationId).ifPresent(d -> {
+                boolean changed = false;
+                String code = receipt;
+                if ((code == null || code.isBlank()) && details != null && details.get("TransactionReceipt") != null) {
+                    code = details.get("TransactionReceipt").toString();
+                }
+                if (code != null && !code.isBlank() && (d.getMpesaReceipt() == null || d.getMpesaReceipt().isBlank())) {
+                    d.setMpesaReceipt(code);
+                    changed = true;
+                }
+                Object name = details == null ? null : details.get("ReceiverPartyPublicName");
+                if (name == null && details != null) {
+                    name = details.get("CreditPartyName");
+                }
+                if (name != null && !name.toString().isBlank() && (d.getReceiverName() == null || d.getReceiverName().isBlank())) {
+                    d.setReceiverName(name.toString().trim());
+                    changed = true;
+                }
+                if (changed) {
+                    disbursementRepository.save(d);
+                }
+            });
+        } catch (RuntimeException e) {
+            log.warn("Could not keep the M-Pesa result details for conversationId={}: {}", conversationId, e.getMessage());
         }
     }
 

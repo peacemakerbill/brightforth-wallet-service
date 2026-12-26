@@ -166,6 +166,7 @@ public class PaymentCallbackController {
 	@PostMapping("/mpesa/b2c/result")
 	public ResponseEntity<Void> mpesaB2cResult(@RequestBody MpesaResultCallbackRequest callback) {
 		var result = callback.getResult();
+		mpesaDisbursementService.recordResultDetails(result.getConversationID(), result.getTransactionID(), extractResultParameters(result));
 		log.info("M-Pesa B2C result: conversationId={} resultCode={} resultDesc={}", result.getConversationID(),
 				result.getResultCode(), result.getResultDesc());
 
@@ -197,6 +198,7 @@ public class PaymentCallbackController {
 	@PostMapping("/mpesa/b2b/result")
 	public ResponseEntity<Void> mpesaB2bResult(@RequestBody MpesaResultCallbackRequest callback) {
 		var result = callback.getResult();
+		mpesaDisbursementService.recordResultDetails(result.getConversationID(), result.getTransactionID(), extractResultParameters(result));
 		log.info("M-Pesa B2B result: conversationId={} resultCode={} resultDesc={}", result.getConversationID(),
 				result.getResultCode(), result.getResultDesc());
 
@@ -321,6 +323,7 @@ public class PaymentCallbackController {
 	@PostMapping("/mpesa/b2pochi/result")
 	public ResponseEntity<Void> mpesaB2PochiResult(@RequestBody MpesaResultCallbackRequest callback) {
 		var result = callback.getResult();
+		mpesaDisbursementService.recordResultDetails(result.getConversationID(), result.getTransactionID(), extractResultParameters(result));
 		log.info("M-Pesa B2Pochi result: conversationId={} resultCode={} resultDesc={}", result.getConversationID(),
 				result.getResultCode(), result.getResultDesc());
 

@@ -610,6 +610,9 @@ public class DisbursementService {
         r.setReference(d.getReference());
         r.setProviderReference(d.getProviderReference());
         r.setFailureReason(d.getFailureReason());
+        r.setVerifiedRecipientName(d.getVerifiedRecipientName());
+        r.setMpesaReceipt(d.getMpesaReceipt());
+        r.setReceiverName(d.getReceiverName());
         r.setCreatedAt(d.getCreatedAt());
         return r;
     }

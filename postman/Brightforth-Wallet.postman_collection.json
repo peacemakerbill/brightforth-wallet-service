@@ -537,6 +537,44 @@
               }
             }
           }
+        },
+        {
+          "name": "POST /api/v1/admin/reconciliation/run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/reconciliation/run",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/reconciliation/runs",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/reconciliation/runs"
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/reconciliation/name-checks",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/reconciliation/name-checks"
+          }
         }
       ]
     },

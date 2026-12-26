@@ -45,5 +45,11 @@ public class DisbursementRecordResponse {
     private String reference;
     private String providerReference;
     private String failureReason;
+    /** The name M-Pesa had for the number or business before the money was sent, when it was checked. */
+    private String verifiedRecipientName;
+    /** The M-Pesa receipt number, once the payout has finished. */
+    private String mpesaReceipt;
+    /** The name M-Pesa said the money reached, once the payout has finished. */
+    private String receiverName;
     private LocalDateTime createdAt;
 }

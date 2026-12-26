@@ -70,7 +70,7 @@ All five providers work the same way at the edges, so the app does not need to k
 
 <img src="docs/assets/seq-stk.svg" width="100%" alt="Sequence: deposit with an M-Pesa STK push">
 
-A deposit is `PENDING` until the provider says otherwise, then `SUCCESS` or `FAILED`. Safaricom sometimes never sends its callback, so a sweeper checks pending payments and asks Safaricom what happened. A payment that cannot be matched on its own goes to the finance reconciliation list for a person to approve or reject.
+A deposit is `PENDING` until the provider says otherwise, then `SUCCESS` or `FAILED`. Safaricom sometimes never sends its callback, so every ten minutes the service checks pending payments with their providers and settles what they say. Each run that found something is saved, and finance can start a run by hand from the Reconciliation tab. A payment that cannot be matched on its own goes to the finance reconciliation list for a person to approve or reject.
 
 Currency conversion uses the Frankfurter rate, and the rate that was used stays on the deposit so the books can always be checked later.
 
@@ -349,7 +349,7 @@ Safaricom refuses a callback address that contains the word `mpesa` for STK push
 
 ## API
 
-All 176 routes are in [docs/api.md](docs/api.md), with who may call each one and the fields of its request body. Each can also be tried from the **All endpoints** tab of the [console](#the-console-and-postman), and a Postman collection with a request for every route is in [`postman/`](postman/). The routes you will use most:
+All 179 routes are in [docs/api.md](docs/api.md), with who may call each one and the fields of its request body. Each can also be tried from the **All endpoints** tab of the [console](#the-console-and-postman), and a Postman collection with a request for every route is in [`postman/`](postman/). The routes you will use most:
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -375,6 +375,9 @@ All 176 routes are in [docs/api.md](docs/api.md), with who may call each one and
 | `POST` | `/api/v1/admin/finance/ledger-check/run` | Check that every balance matches its transactions. `GET /ledger-check` returns the last result (finance) |
 | `POST` | `/api/v1/admin/wallet/adjustment-requests` | Ask for a balance change. `GET` lists them, `/{id}/approve` and `/{id}/reject` decide (finance) |
 | `GET` | `/api/v1/admin/reconciliation/pending` | Payments waiting for a decision (finance) |
+| `POST` | `/api/v1/admin/reconciliation/run` | Check every pending deposit and withdrawal with its provider now and compare every balance with its transactions. Query `userId` limits it to one person (finance) |
+| `GET` | `/api/v1/admin/reconciliation/runs` | The saved runs, newest first (finance) |
+| `GET` | `/api/v1/admin/reconciliation/name-checks` | The names M-Pesa gave for phones, tills and paybills that were checked (finance) |
 
 `/internal` routes are for other Brightforth services and carry the shared key. The funding service uses `/internal/ledger/contribute`, `settle`, `release` and `refund`, in whole cents.
 
@@ -392,7 +395,7 @@ The console is a small web page that talks to the service the way the app does. 
 
 **Tabs.** Balance, Deposit, Deposits, Withdraw, Withdrawals, Send money, History, Providers, Cards, Recipients, Requests, Top-ups, Limits, Notifications, Finance summary, Alerts, Wallets, Adjustments, Gateway balances, To reconcile, Platform and Creditor payouts.
 
-**All endpoints.** The last tab, under the Developer heading, lists every route of this service (176 in all), grouped by area and searchable. Each route shows who may call it, then a form with its path values, query parameters, a sample JSON body or a file picker, and a Send button. The answer appears under the form and in the traffic panel on the right. Deleting and money-moving routes ask first. Routes that need the internal API key have a field for it. Nothing is saved in the page; the list is generated from the controllers when the console is built.
+**All endpoints.** The last tab, under the Developer heading, lists every route of this service (179 in all), grouped by area and searchable. Each route shows who may call it, then a form with its path values, query parameters, a sample JSON body or a file picker, and a Send button. The answer appears under the form and in the traffic panel on the right. Deleting and money-moving routes ask first. Routes that need the internal API key have a field for it. Nothing is saved in the page; the list is generated from the controllers when the console is built.
 
 ### Postman
 

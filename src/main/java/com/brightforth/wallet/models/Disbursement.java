@@ -161,6 +161,12 @@ public class Disbursement {
     /** Charge/tariff profile ID returned by the same Hakikisha check, if any. */
     private String verifiedChargeProfileId;
 
+    /** The M-Pesa receipt number Safaricom sent when the payout finished. Null until then, and for other providers. */
+    private String mpesaReceipt;
+
+    /** The name Safaricom said the money reached, as it came in the result. Null until then, and for other providers. */
+    private String receiverName;
+
     /**
      * Flutterwave transfers require a recipient object created first, then a
      * transfer referencing that recipient. If recipient creation succeeds but

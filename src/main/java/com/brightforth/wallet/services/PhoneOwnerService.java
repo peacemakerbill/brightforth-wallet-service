@@ -36,6 +36,7 @@ public class PhoneOwnerService {
 
     private final MpesaService mpesaService;
     private final MpesaConfig config;
+    private final NameCheckStore nameChecks;
     private final Map<String, Deque<Instant>> recent = new ConcurrentHashMap<>();
     private final Map<String, Kept> kept = new ConcurrentHashMap<>();
 
@@ -60,8 +61,18 @@ public class PhoneOwnerService {
             answer = stored.answer();
             fromStore = true;
         } else {
-            answer = mpesaService.lookupPhoneOwner(request.getPhoneNumber());
-            remember(msisdn, answer);
+            PhoneOwnerResponse saved = savedAnswer(msisdn);
+            if (saved != null) {
+                answer = saved;
+                fromStore = true;
+            } else {
+                answer = mpesaService.lookupPhoneOwner(request.getPhoneNumber());
+                remember(msisdn, answer);
+                if (answer.isFound()) {
+                    nameChecks.record("PHONE", msisdn, answer.getDisplayName(), answer.getFirstName(), answer.getMiddleName(),
+                            answer.getLastName(), answer.getMessage(), userId);
+                }
+            }
         }
 
         String match = null;
@@ -72,6 +83,26 @@ public class PhoneOwnerService {
         }
         log.info("B2C Hakikisha check by user={} found={} match={} fromStore={}", userId, answer.isFound(), match, fromStore);
         return answer.forCaller(match, fromStore);
+    }
+
+    /** The answer saved in the database, when M-Pesa confirmed it recently enough, so a restart does not forget it. */
+    private PhoneOwnerResponse savedAnswer(String msisdn) {
+        return nameChecks.fresh("PHONE", msisdn, config.getB2cHakikisha().getKeepMinutes())
+                .map(c -> new PhoneOwnerResponse(true, msisdn, c.getFirstName(), c.getMiddleName(), c.getLastName(),
+                        c.getDisplayName(), c.getMessage()))
+                .orElse(null);
+    }
+
+    /**
+     * The name saved for a number whenever it was last confirmed, or null when none was. A withdrawal records it beside
+     * the payout without asking Safaricom again, so it never slows or blocks the payment.
+     */
+    public String knownNameFor(String phone) {
+        try {
+            return nameChecks.knownName("PHONE", mpesaService.normalizePhone(phone));
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private void remember(String msisdn, PhoneOwnerResponse answer) {

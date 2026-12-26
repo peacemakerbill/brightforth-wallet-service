@@ -739,6 +739,24 @@
 			"type": "java.lang.String",
 			"description": "When the nightly ledger check runs, as a Spring cron expression. Env: WALLET_LEDGER_CHECK_CRON.",
 			"defaultValue": "0 30 3 * * *"
+		},
+		{
+			"name": "wallet.gateway-balances.refresh-enabled",
+			"type": "java.lang.Boolean",
+			"description": "Whether the platform's own balance with each payment gateway is asked for and saved on a timer. Env: WALLET_GATEWAY_BALANCES_REFRESH_ENABLED.",
+			"defaultValue": true
+		},
+		{
+			"name": "wallet.gateway-balances.refresh-ms",
+			"type": "java.lang.Long",
+			"description": "How often the gateway balances are refreshed, in milliseconds. One hour by default. Env: WALLET_GATEWAY_BALANCES_REFRESH_MS.",
+			"defaultValue": 3600000
+		},
+		{
+			"name": "wallet.gateway-balances.initial-delay-ms",
+			"type": "java.lang.Long",
+			"description": "How long after the service starts the first gateway balance refresh runs, in milliseconds. Env: WALLET_GATEWAY_BALANCES_INITIAL_DELAY_MS.",
+			"defaultValue": 300000
 		}
 	],
 	"hints": [
