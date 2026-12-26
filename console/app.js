@@ -24,7 +24,6 @@ const adjust = async (w, type) => {
   await api('wallet', 'POST', '/api/v1/admin/wallet/adjustment-requests', {email: w.accountNumber, type, amount: v.amount, reason: v.reason});
   toast('Requested. A different staff member has to approve it');
 };
-let WALLET_QUERY = '';
 let cardSession = null;
 const HIST = {type: '', status: '', q: '', from: '', to: '', page: 0};
 const when = at => (at ? new Date(at).toLocaleString() : '');
@@ -250,10 +249,9 @@ boot('wallet', [
     const list = data(await api('wallet', 'GET', '/api/v1/admin/wallet/alerts')) || [];
     return list.length ? finder(list.map(a => item({title: a.title, badges: [badge(a.severity)], sub: a.detail})), 'Search alerts') : [empty('Nothing needs attention.')];
   }},
-  {title: 'Wallets', admin: true, roles: ['FINANCE'], sub: 'Find a wallet by email or user id. Freeze it, or ask for its balance to be changed. A different staff member approves the change under Adjustments.', render: async () => {
-    const found = WALLET_QUERY.length >= 3 ? data(await api('wallet', 'GET', '/api/v1/admin/wallet/wallets/search?query=' + encodeURIComponent(WALLET_QUERY))) || [] : [];
-    return [form('Find a wallet', [{name: 'q', label: 'Email or user id, at least 3 letters', value: WALLET_QUERY}], 'Search', async v => { WALLET_QUERY = v.q.trim(); refresh(); }),
-      ...(WALLET_QUERY.length < 3 ? [] : found.length ? found.map(walletCard) : [empty('No wallet matches.')])];
+  {title: 'Wallets', admin: true, roles: ['FINANCE'], sub: 'Every wallet is listed. Narrow the list by email or user id. Freeze it, or ask for its balance to be changed. A different staff member approves the change under Adjustments.', render: async () => {
+    const all = (data(await api('wallet', 'GET', '/api/v1/admin/wallet/wallets?size=200')) || {}).content || [];
+    return all.length ? finder(all.map(walletCard), 'Find a wallet by email or user id') : [empty('There are no wallets yet.')];
   }},
   {title: 'Adjustments', admin: true, roles: ['FINANCE'], sub: 'Balance changes wait here for a second person. You cannot approve your own request.', render: async () => {
     const list = data(await api('wallet', 'GET', '/api/v1/admin/wallet/adjustment-requests?status=ALL')) || [];

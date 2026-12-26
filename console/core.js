@@ -1300,7 +1300,7 @@ async function peoplePage() {
     const t = v.trim();
     st.query = t; st.found = [];
     const mine = ++st.ticket;
-    if (t.length < 2) { st.searching = false; draw(); return; }
+    if (!t) { st.searching = false; draw(); return; }
     st.searching = true; draw();
     api('auth', 'GET', '/api/v1/directory/search?query=' + encodeURIComponent(t)).then(rows => {
       if (mine !== st.ticket) return;
@@ -1329,7 +1329,7 @@ async function peoplePage() {
     const others = st.found.filter(p => !seen.has(String(p.id)));
     const kids = [];
     if (local.length) kids.push(...local.map(row));
-    if (st.query.length >= 2 && others.length) kids.push(h('h3', {class: 'sub'}, local.length ? 'More people' : 'People'), ...others.map(row));
+    if (st.query.length >= 1 && others.length) kids.push(h('h3', {class: 'sub'}, local.length ? 'More people' : 'People'), ...others.map(row));
     list.replaceChildren(...kids);
     status.replaceChildren(...[
       st.problem ? empty(st.problem) : null,
