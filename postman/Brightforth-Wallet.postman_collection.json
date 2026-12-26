@@ -575,6 +575,14 @@
             "header": [],
             "url": "{{baseUrl}}/api/v1/admin/reconciliation/name-checks"
           }
+        },
+        {
+          "name": "GET /api/v1/admin/reconciliation/unmatched",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/reconciliation/unmatched"
+          }
         }
       ]
     },

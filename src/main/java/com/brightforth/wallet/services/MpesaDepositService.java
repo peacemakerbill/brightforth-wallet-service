@@ -56,6 +56,7 @@ public class MpesaDepositService {
 
     private final WalletRepository walletRepository;
     private final DepositRepository depositRepository;
+    private final com.brightforth.wallet.repositories.TransactionRepository transactionRepository;
     private final MpesaService mpesaService;
     private final DepositTransactionRecorder depositTransactionRecorder;
     private final EmailService emailService;
@@ -116,13 +117,14 @@ public class MpesaDepositService {
      * FX API call has no place sitting inline in a webhook handler.
      */
     @Transactional
-    public void creditWalletFromStkCallback(String checkoutRequestId, BigDecimal amount,
+    public synchronized void creditWalletFromStkCallback(String checkoutRequestId, BigDecimal amount,
                                              String mpesaReceiptNumber, String phoneNumber) {
         Deposit deposit = depositRepository.findByReference(checkoutRequestId)
                 .orElseThrow(() -> new IllegalStateException(
                         "No pending deposit found for CheckoutRequestID=" + checkoutRequestId));
 
         if (deposit.getStatus() == DepositStatus.SUCCESS) {
+            keepReceipt(deposit, mpesaReceiptNumber);
             log.warn("STK callback already processed for CheckoutRequestID={} - skipping duplicate credit",
                     checkoutRequestId);
             return;
@@ -189,6 +191,23 @@ public class MpesaDepositService {
     }
 
     // Helpers
+
+    /**
+     * A status query confirms a payment without giving its receipt. When the callback brings the receipt later it is
+     * saved, so reversals and Pull Transactions can recognise the payment.
+     */
+    private void keepReceipt(Deposit deposit, String receipt) {
+        String current = deposit.getProviderReference();
+        if (receipt == null || receipt.startsWith("CHECKED-") || current == null || !current.startsWith("CHECKED-")) {
+            return;
+        }
+        deposit.setProviderReference(receipt);
+        depositRepository.save(deposit);
+        transactionRepository.findByProviderReference(current).ifPresent(tx -> {
+            tx.setProviderReference(receipt);
+            transactionRepository.save(tx);
+        });
+    }
 
     /**
      * Saved at initiation with the REQUESTED KES amount/currency - this

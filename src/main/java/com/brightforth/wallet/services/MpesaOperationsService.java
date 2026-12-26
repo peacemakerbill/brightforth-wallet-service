@@ -44,6 +44,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MpesaOperationsService {
 
+    private final com.brightforth.wallet.repositories.DisbursementRepository disbursementRepository;
     private final MpesaOperationRepository operationRepository;
     private final WalletRepository walletRepository;
     private final TransactionRepository transactionRepository;
@@ -66,10 +67,25 @@ public class MpesaOperationsService {
 
     @Transactional
     public MpesaAsyncResponse queryTransactionStatus(String initiatedBy, TransactionStatusRequest request) {
+        // Staff and customers know a payout by the ConversationID, but Safaricom looks it up by the originator id.
+        String withdrawalReference = null;
+        String asked = request.getOriginalConversationId();
+        if (asked != null && !asked.isBlank()) {
+            var payout = disbursementRepository.findByProviderReference(asked.trim())
+                    .or(() -> disbursementRepository.findByOriginatorConversationId(asked.trim()))
+                    .orElse(null);
+            if (payout != null) {
+                withdrawalReference = payout.getProviderReference();
+                if (payout.getOriginatorConversationId() != null && !payout.getOriginatorConversationId().isBlank()) {
+                    request.setOriginalConversationId(payout.getOriginatorConversationId());
+                }
+            }
+        }
         MpesaAsyncResponse result = mpesaService.queryTransactionStatus(request);
         Map<String, Object> summary = new HashMap<>();
         summary.put("transactionId", request.getTransactionId());
         summary.put("originalConversationId", request.getOriginalConversationId());
+        summary.put("withdrawalReference", withdrawalReference);
         saveOperation(MpesaOperationType.TRANSACTION_STATUS, initiatedBy, result, summary, null);
         return result;
     }
@@ -183,7 +199,10 @@ public class MpesaOperationsService {
      * withdrawal pending for the support team, because closing a payout on a guess could leave money paid out but not debited.
      */
     private void applyTransactionStatusToWithdrawal(MpesaOperation op, Map<String, Object> resultParameters) {
-        Object original = op.getRequestSummary() == null ? null : op.getRequestSummary().get("originalConversationId");
+        Object original = op.getRequestSummary() == null ? null : op.getRequestSummary().get("withdrawalReference");
+        if (original == null && op.getRequestSummary() != null) {
+            original = op.getRequestSummary().get("originalConversationId");
+        }
         Object status = resultParameters == null ? null : resultParameters.get("TransactionStatus");
         if (original == null || status == null || original.toString().isBlank()) {
             return;
@@ -194,7 +213,7 @@ public class MpesaOperationsService {
         if ("Completed".equalsIgnoreCase(word)) {
             mpesaDisbursementService.completeMpesaDisbursement(original.toString(), true,
                     "Confirmed by a Transaction Status query", receiptNo);
-        } else if ("Failed".equalsIgnoreCase(word)) {
+        } else if (java.util.Set.of("failed", "cancelled", "declined", "expired").contains(word.toLowerCase())) {
             Object reason = resultParameters.get("ReasonType");
             mpesaDisbursementService.completeMpesaDisbursement(original.toString(), false,
                     reason == null ? "Safaricom reports that this payout failed" : reason.toString(), receiptNo);
@@ -527,16 +546,17 @@ public class MpesaOperationsService {
         // the callback address is not reachable from the internet) there is nothing to reconcile, so it is closed
         // here instead of warning every 15 minutes until an admin closes it by hand.
         List<MpesaOperation> readOnly = stuck.stream()
-                .filter(op -> op.getType() == MpesaOperationType.ACCOUNT_BALANCE)
+                .filter(op -> op.getType() == MpesaOperationType.ACCOUNT_BALANCE
+                        || op.getType() == MpesaOperationType.TRANSACTION_STATUS)
                 .toList();
         for (MpesaOperation op : readOnly) {
             op.setStatus(DisbursementStatus.FAILED);
-            op.setResultDesc("No reply from M-Pesa within 30 minutes. This was a balance check, so nothing needs "
+            op.setResultDesc("No reply from M-Pesa within 30 minutes. This only asked a question, so nothing needs "
                     + "reconciling. If it keeps happening, M-Pesa cannot reach this server's callback address.");
         }
         if (!readOnly.isEmpty()) {
             operationRepository.saveAll(readOnly);
-            log.info("Closed {} M-Pesa balance check(s) that got no reply in 30 minutes. They moved no money. "
+            log.info("Closed {} M-Pesa check(s) that got no reply in 30 minutes. They moved no money. "
                     + "M-Pesa can only answer if the callback address in .env is reachable from the internet.",
                     readOnly.size());
         }

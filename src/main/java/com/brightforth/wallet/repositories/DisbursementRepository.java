@@ -14,6 +14,8 @@ public interface DisbursementRepository extends MongoRepository<Disbursement, St
     /** Used to reconcile async B2C/B2B result callbacks back to the disbursement that started them. */
     Optional<Disbursement> findByProviderReference(String providerReference);
 
+    Optional<Disbursement> findByOriginatorConversationId(String originatorConversationId);
+
     /** Used by the stuck-disbursement sweeper. */
     List<Disbursement> findByStatusAndCreatedAtBefore(DisbursementStatus status, LocalDateTime cutoff);
 

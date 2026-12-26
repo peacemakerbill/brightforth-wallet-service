@@ -9,154 +9,206 @@ import com.brightforth.wallet.models.enums.DepositStatus;
 import com.brightforth.wallet.repositories.DepositRepository;
 import com.brightforth.wallet.repositories.TransactionRepository;
 import com.brightforth.wallet.repositories.WalletRepository;
-import com.brightforth.wallet.utils.LogSafe;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
+import com.brightforth.wallet.config.MpesaConfig;
+import com.brightforth.wallet.models.UnmatchedPayment;
+import com.brightforth.wallet.repositories.UnmatchedPaymentRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 
+/**
+ * Pull Transactions: asks Safaricom for every payment made to the paybill or till in the last 48 hours, credits the ones
+ * the wallet never heard about, and keeps the ones that belong to no wallet for staff to look at.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class PullTransactionService {
 
+    private static final ZoneId NAIROBI = ZoneId.of("Africa/Nairobi");
+    private static final long KEPT_HOURS = 48;
+    private static final int MAX_PAGES = 50;
+    private static final long CALLBACK_GAP_MS = 60_000;
+
+    /** The account reference on this service's own M-Pesa prompts, which are settled by the prompt's own checks. */
+    private static final String PROMPT_REFERENCE = "brightforth";
+
     private final MpesaService mpesaService;
+    private final MpesaConfig config;
     private final WalletRepository walletRepository;
     private final TransactionRepository transactionRepository;
     private final DepositRepository depositRepository;
+    private final UnmatchedPaymentRepository unmatchedPayments;
     private final DepositTransactionRecorder depositTransactionRecorder;
     private final ExchangeRateService exchangeRateService;
     private final EmailService emailService;
     private final UserNameResolver userNameResolver;
 
-    // Registration (one-time per shortcode)
+    private volatile long lastCallbackQuery;
 
     public PullTransactionResponse register() {
         return mpesaService.registerPullTransactions();
     }
 
-    // Query + reconciliation
+    /** True when the settings Pull Transactions needs are filled in, so the background run does not ask for nothing. */
+    public boolean configured() {
+        return filled(config.getConsumerKey()) && filled(config.getConsumerSecret())
+                && filled(config.getPullTransactions().getNominatedNumber());
+    }
 
-    /**
-     * Pulls C2B transactions for the given window (defaults applied by the
-     * caller - see queryAndReconcileDefault) and reconciles each one against
-     * our local Transaction records:
-     *  - Already recorded (existsByProviderReference)? Skip as duplicate.
-     *  - New, and billreference matches a wallet's account number (email)?
-     *    Credit the wallet now - this is exactly what would have happened
-     *    had the original C2B confirmation callback reached us.
-     *  - New, but no matching wallet? Left unmatched - logged for manual
-     *    follow-up rather than guessed at.
-     *
-     * Only "c2b-pay-bill-debit" / "c2b-buy-goods-debit" style customer
-     * payment records make sense to credit; anything else pulled back is
-     * logged but not credited.
-     */
-    @Transactional
+    public Page<UnmatchedPayment> unmatched(Pageable pageable) {
+        return unmatchedPayments.findAllByOrderByFirstSeenAtDesc(pageable);
+    }
+
+    /** Reads every page from the given offset. Safaricom keeps 48 hours, so an older start is moved up to that. */
     public PullTransactionResponse queryAndReconcile(LocalDateTime startDate, LocalDateTime endDate, int offsetValue) {
-        PullTransactionResponse result = mpesaService.queryPullTransactions(startDate, endDate, offsetValue);
-
-        if (!result.isSuccess()) {
-            return result;
+        LocalDateTime oldest = LocalDateTime.now(NAIROBI).minusHours(KEPT_HOURS);
+        LocalDateTime start = startDate.isBefore(oldest) ? oldest : startDate;
+        if (!endDate.isAfter(start)) {
+            return new PullTransactionResponse(false, "Safaricom only keeps the last 48 hours. Choose a later period.",
+                    null, null, List.of(), 0, 0, 0);
         }
 
-        List<PullTransactionRecord> records = result.getTransactions() != null ? result.getTransactions() : List.of();
+        List<PullTransactionRecord> all = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        PullTransactionResponse last = null;
+        int offset = Math.max(offsetValue, 0);
         int recovered = 0, duplicates = 0, unmatched = 0;
 
-        for (PullTransactionRecord record : records) {
-            String txId = record.getTransactionId();
-            if (txId == null || txId.isBlank()) {
-                continue;
+        for (int page = 0; page < MAX_PAGES; page++) {
+            PullTransactionResponse result = mpesaService.queryPullTransactions(start, endDate, offset);
+            if (!result.isSuccess()) {
+                if (page == 0) {
+                    return result;
+                }
+                log.warn("Pull Transactions stopped after {} page(s): {}", page, result.getMessage());
+                break;
             }
-
-            if (transactionRepository.existsByProviderReference(txId)) {
-                duplicates++;
-                continue;
+            last = result;
+            List<PullTransactionRecord> records = result.getTransactions() != null ? result.getTransactions() : List.of();
+            int fresh = 0;
+            for (PullTransactionRecord record : records) {
+                String txId = record.getTransactionId();
+                if (!filled(txId) || !seen.add(txId)) {
+                    continue;
+                }
+                fresh++;
+                all.add(record);
+                try {
+                    switch (reconcile(record)) {
+                        case CREDITED -> recovered++;
+                        case ALREADY_HERE -> duplicates++;
+                        case NO_WALLET -> unmatched++;
+                        case NOT_A_PAYMENT -> {
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    log.error("Pull Transactions could not reconcile transactionId={}", txId, e);
+                }
             }
-
-            if (!isCustomerPaymentType(record.getTransactionType())) {
-                log.info("Pull Transactions: skipping non-C2B-debit record transactionId={} type={}",
-                        txId, record.getTransactionType());
-                continue;
+            if (fresh == 0) {
+                break;
             }
-
-            String email = record.getBillReference() != null ? record.getBillReference().trim().toLowerCase() : null;
-            Wallet wallet = email != null ? walletRepository.findByAccountNumber(email).orElse(null) : null;
-
-            if (wallet == null) {
-                unmatched++;
-                log.warn("Pull Transactions: recovered record transactionId={} billreference={} has no matching " +
-                        "wallet locally - NOT credited, needs manual review", txId, record.getBillReference());
-                continue;
-            }
-
-            creditRecoveredTransaction(wallet, record);
-            recovered++;
-            log.info("Pull Transactions: recovered and credited missed C2B transactionId={} wallet={} amount={}",
-                    txId, wallet.getId(), record.getAmount());
+            offset += records.size();
         }
 
-        result.setRecovered(recovered);
-        result.setDuplicates(duplicates);
-        result.setUnmatched(unmatched);
-        return result;
+        PullTransactionResponse out = new PullTransactionResponse(true, last == null ? "Nothing to read" : last.getMessage(),
+                last == null ? null : last.getResponseRefId(), null, all, recovered, duplicates, unmatched);
+        if (recovered + unmatched > 0) {
+            log.info("Pull Transactions: recovered={} duplicates={} unmatched={}", recovered, duplicates, unmatched);
+        }
+        return out;
     }
 
-    /** Convenience overload - defaults to a 1-day lookback window and offset 0 (Safaricom retains max 48h). */
+    /** The whole of what Safaricom still keeps, or fewer days when MPESA_PULL_DAYS says so. */
     public PullTransactionResponse queryAndReconcileDefault() {
-        LocalDateTime end = LocalDateTime.now();
-        LocalDateTime start = end.minusDays(1);
-        return queryAndReconcile(start, end, 0);
+        LocalDateTime end = LocalDateTime.now(NAIROBI);
+        int days = Math.max(1, Math.min(config.getPullTransactions().getPullDays(), 2));
+        return queryAndReconcile(end.minusDays(days), end, 0);
     }
 
     /**
-     * Best-effort handler for whatever Safaricom posts to our registered
-     * CallBackURL. Safaricom's docs don't specify this payload's shape -
-     * only the Query response shape is documented - so this reuses the same
-     * parser and reconciliation logic on the assumption the shape matches.
-     * Logs the payload (masked and cut short) when it cannot be handled, so nothing
-     * is silently lost if the assumption turns out wrong.
+     * Anyone who knows the address could post a made-up payment here, so what arrives is never credited. It is only a
+     * nudge to ask Safaricom for the list, at most once a minute.
      */
-    @Transactional
     public void handleCallback(String rawPayload) {
         log.info("Pull Transactions callback received: {} characters", rawPayload == null ? 0 : rawPayload.length());
-        log.debug("Pull Transactions callback payload: {}", LogSafe.body(rawPayload));
-        try {
-            PullTransactionResponse parsed = mpesaService.parsePullTransactionsResponse(rawPayload);
-            List<PullTransactionRecord> records = parsed.getTransactions() != null ? parsed.getTransactions() : List.of();
-
-            int recovered = 0, duplicates = 0, unmatched = 0;
-            for (PullTransactionRecord record : records) {
-                String txId = record.getTransactionId();
-                if (txId == null || txId.isBlank() || transactionRepository.existsByProviderReference(txId)) {
-                    duplicates++;
-                    continue;
-                }
-                if (!isCustomerPaymentType(record.getTransactionType())) {
-                    continue;
-                }
-                String email = record.getBillReference() != null ? record.getBillReference().trim().toLowerCase() : null;
-                Wallet wallet = email != null ? walletRepository.findByAccountNumber(email).orElse(null) : null;
-                if (wallet == null) {
-                    unmatched++;
-                    continue;
-                }
-                creditRecoveredTransaction(wallet, record);
-                recovered++;
-            }
-            log.info("Pull Transactions callback reconciled: recovered={} duplicates={} unmatched={}",
-                    recovered, duplicates, unmatched);
-        } catch (Exception e) {
-            log.error("Failed to parse/reconcile Pull Transactions callback payload: {}", LogSafe.body(rawPayload), e);
+        long now = System.currentTimeMillis();
+        if (now - lastCallbackQuery < CALLBACK_GAP_MS || !configured()) {
+            return;
         }
+        lastCallbackQuery = now;
+        queryAndReconcileDefault();
     }
 
     // Helpers
+
+    private enum Result { CREDITED, ALREADY_HERE, NO_WALLET, NOT_A_PAYMENT }
+
+    private Result reconcile(PullTransactionRecord record) {
+        String txId = record.getTransactionId();
+        synchronized (MpesaCreditLock.LOCK) {
+            if (transactionRepository.existsByProviderReference(txId)
+                    || depositRepository.findByProviderReference(txId).isPresent()) {
+                unmatchedPayments.deleteById(txId);
+                return Result.ALREADY_HERE;
+            }
+            String reference = record.getBillReference() == null ? "" : record.getBillReference().trim();
+            if (!isCustomerPaymentType(record.getTransactionType()) || PROMPT_REFERENCE.equalsIgnoreCase(reference)) {
+                return Result.NOT_A_PAYMENT;
+            }
+            Wallet wallet = walletFor(reference);
+            if (wallet == null) {
+                keepUnmatched(record);
+                return Result.NO_WALLET;
+            }
+            creditRecoveredTransaction(wallet, record);
+            unmatchedPayments.deleteById(txId);
+            return Result.CREDITED;
+        }
+    }
+
+    /** Paybill payments made by hand carry the owner's phone number as the account number. An email is accepted too. */
+    private Wallet walletFor(String reference) {
+        if (reference.isEmpty()) {
+            return null;
+        }
+        if (reference.contains("@")) {
+            return walletRepository.findByAccountNumber(reference.toLowerCase()).orElse(null);
+        }
+        String phone = mpesaService.normalizePhone(reference);
+        return phone.length() < 12 ? null : walletRepository.findByMpesaPhoneNumber(phone).orElse(null);
+    }
+
+    private void keepUnmatched(PullTransactionRecord record) {
+        if (unmatchedPayments.existsById(record.getTransactionId())) {
+            return;
+        }
+        UnmatchedPayment payment = new UnmatchedPayment();
+        payment.setTransactionId(record.getTransactionId());
+        payment.setMsisdn(record.getMsisdn());
+        payment.setBillReference(record.getBillReference());
+        payment.setAmount(record.getAmount());
+        payment.setTransactionType(record.getTransactionType());
+        payment.setPaidAt(record.getTrxDate());
+        payment.setFirstSeenAt(LocalDateTime.now());
+        unmatchedPayments.save(payment);
+        log.warn("Pull Transactions: transactionId={} belongs to no wallet and was NOT credited", record.getTransactionId());
+    }
+
+    private static boolean filled(String value) {
+        return value != null && !value.isBlank();
+    }
 
     private boolean isCustomerPaymentType(String transactionType) {
         if (transactionType == null) return false;

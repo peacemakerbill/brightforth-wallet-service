@@ -51,6 +51,9 @@ public class ReconciliationRunService {
     private final UserReconciliationService reconciliationService;
     private final ReconciliationRunRepository runs;
     private final LedgerCheckService ledgerCheckService;
+    private final PullTransactionService pullTransactionService;
+    private final com.brightforth.wallet.config.MpesaConfig mpesaConfig;
+    private final java.util.Map<String, LocalDateTime> askedSafaricom = new java.util.concurrent.ConcurrentHashMap<>();
 
     private final ReentrantLock busy = new ReentrantLock();
 
@@ -98,6 +101,9 @@ public class ReconciliationRunService {
         LocalDateTime cutoff = LocalDateTime.now().minusMinutes(minAgeMinutes);
         settleDeposits(run, cutoff, userId);
         settleWithdrawals(run, cutoff, userId);
+        if (userId == null) {
+            pullPayments(run);
+        }
         run.setStillPending(run.getDepositsLooked() + run.getWithdrawalsLooked()
                 - run.getDepositsSettled() - run.getWithdrawalsSettled());
 
@@ -158,7 +164,7 @@ public class ReconciliationRunService {
         List<Disbursement> pending = disbursementRepository.findByStatusAndCreatedAtBefore(DisbursementStatus.PENDING, cutoff);
         for (Disbursement d : pending) {
             String provider = d.getProvider() == null ? "" : d.getProvider().toUpperCase();
-            if (d.getUserId() == null || !WITHDRAWAL_PROVIDERS.contains(provider)) {
+            if (d.getUserId() == null || !(WITHDRAWAL_PROVIDERS.contains(provider) || mayAskSafaricom(provider, d))) {
                 continue;
             }
             if (userId != null && !userId.equals(d.getUserId())) {
@@ -176,6 +182,51 @@ public class ReconciliationRunService {
                 note(run, "Withdrawal " + d.getId() + " (" + label(provider) + ") could not be checked: " + e.getMessage());
                 log.warn("Sweep of pending withdrawal failed: id={} provider={} error={}", d.getId(), provider, e.getMessage());
             }
+        }
+    }
+
+    /**
+     * M-Pesa payouts are settled by asking Transaction Status. It answers later by callback and each question is saved,
+     * so one payout is asked about at most every half hour, and only for two days.
+     */
+    private boolean mayAskSafaricom(String provider, Disbursement d) {
+        String initiator = mpesaConfig.getTransactionStatus().getInitiatorName();
+        if (!"MPESA".equals(provider) || initiator == null || initiator.isBlank() || d.getCreatedAt() == null
+                || d.getCreatedAt().isBefore(LocalDateTime.now().minusHours(48))) {
+            return false;
+        }
+        LocalDateTime before = askedSafaricom.get(d.getId());
+        if (before != null && before.isAfter(LocalDateTime.now().minusMinutes(30))) {
+            return false;
+        }
+        askedSafaricom.put(d.getId(), LocalDateTime.now());
+        return true;
+    }
+
+    private void pullPayments(ReconciliationRun run) {
+        if (!pullTransactionService.configured()) {
+            return;
+        }
+        try {
+            var pulled = pullTransactionService.queryAndReconcileDefault();
+            if (!pulled.isSuccess()) {
+                run.setErrors(run.getErrors() + 1);
+                note(run, "Payments could not be read from M-Pesa: " + pulled.getMessage());
+                return;
+            }
+            int recovered = pulled.getRecovered() == null ? 0 : pulled.getRecovered();
+            if (recovered > 0) {
+                run.setDepositsLooked(run.getDepositsLooked() + recovered);
+                run.setDepositsSettled(run.getDepositsSettled() + recovered);
+                note(run, recovered + " M-Pesa payment(s) that had not reached a wallet were credited.");
+            }
+            if (pulled.getUnmatched() != null && pulled.getUnmatched() > 0) {
+                note(run, pulled.getUnmatched() + " M-Pesa payment(s) match no wallet. See Unmatched.");
+            }
+        } catch (RuntimeException e) {
+            run.setErrors(run.getErrors() + 1);
+            note(run, "Payments could not be read from M-Pesa: " + e.getMessage());
+            log.warn("Pull Transactions inside a reconciliation run failed: {}", e.getMessage());
         }
     }
 

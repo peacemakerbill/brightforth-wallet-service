@@ -1,6 +1,6 @@
 # Wallet Service: all routes
 
-179 routes, read from the controllers of this service. The same list is in the Postman collection in [`postman/`](../postman/) and, with a request form for each route, in the **All endpoints** tab of the console at `http://localhost:9105/console`.
+180 routes, read from the controllers of this service. The same list is in the Postman collection in [`postman/`](../postman/) and, with a request form for each route, in the **All endpoints** tab of the console at `http://localhost:9105/console`.
 
 How to read the tables:
 
@@ -15,7 +15,7 @@ How to read the tables:
 - [Admin finance](#admin-finance) (11)
 - [Admin finance settings](#admin-finance-settings) (3)
 - [Admin gateway balances](#admin-gateway-balances) (8)
-- [Admin reconciliation](#admin-reconciliation) (12)
+- [Admin reconciliation](#admin-reconciliation) (13)
 - [Admin wallet](#admin-wallet) (28)
 - [Balance](#balance) (1)
 - [Create](#create) (1)
@@ -114,6 +114,7 @@ How to read the tables:
 | `POST` | `/api/v1/admin/reconciliation/mpesa-operations/{operationId}/approve-reversal` | ADMIN or FINANCE | M-Pesa Reversal resolution Only Reversal genuinely affects a wallet - see ReconciliationService/MpesaOperationsService javadocs. |  |
 | `POST` | `/api/v1/admin/reconciliation/mpesa-operations/{operationId}/close` | ADMIN or FINANCE | Generic close - any non-Reversal M-Pesa operation Account Balance, Transaction Status, or any future non-Reversal type - no wallet-affecting outcome, so no approve/reject distinction; this just stops flagStuckOperations' repeated log. Query `note` (optional). |  |
 | `POST` | `/api/v1/admin/reconciliation/mpesa-operations/{operationId}/reject-reversal` | ADMIN or FINANCE | Reject reversal. Query `reason`. |  |
+| `GET` | `/api/v1/admin/reconciliation/unmatched` | ADMIN or FINANCE | M-Pesa payments that reached the paybill or till but belong to no wallet, newest first. |  |
 | `GET` | `/api/v1/admin/reconciliation/name-checks` | ADMIN or FINANCE | The names M-Pesa gave for phones, tills and paybills that were checked, most recently checked first. Query `kind` (optional): PHONE, TILL or PAYBILL. |  |
 | `POST` | `/api/v1/admin/reconciliation/run` | ADMIN or FINANCE | Checks every pending deposit and withdrawal with its payment provider now, and compares every balance with its transactions. The run is saved and returned. Query `userId` (optional) limits it to one person. |  |
 | `GET` | `/api/v1/admin/reconciliation/runs` | ADMIN or FINANCE | The saved reconciliation runs, newest first. Automatic runs are saved when they had something to check. |  |

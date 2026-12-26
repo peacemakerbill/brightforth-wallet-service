@@ -146,7 +146,11 @@ public class Disbursement {
     private String reference;
 
     @Indexed
-    private String providerReference; // ConversationID (M-Pesa), Payout Batch ID (PayPal), Transfer ID (Flutterwave), Payout ID (NOWPayments) - used to reconcile async result callbacks
+    private String providerReference;
+
+    /** M-Pesa's OriginatorConversationID, which a Transaction Status query asks by. */
+    @Indexed
+    private String originatorConversationId; // ConversationID (M-Pesa), Payout Batch ID (PayPal), Transfer ID (Flutterwave), Payout ID (NOWPayments) - used to reconcile async result callbacks
 
     private String failureReason;
 

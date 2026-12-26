@@ -172,6 +172,7 @@ public class MpesaDisbursementService {
         }
 
         disbursement.setProviderReference(result.getConversationId());
+        disbursement.setOriginatorConversationId(result.getOriginatorConversationId());
         disbursementRepository.save(disbursement);
         return new DisbursementResponse(disbursement.getId(), disbursement.getStatus().name(),
                 "Disbursement queued with M-Pesa - your wallet will be debited once M-Pesa confirms the payout.");
@@ -286,6 +287,7 @@ public class MpesaDisbursementService {
         if (result.isSuccess()) {
             disbursement.setStatus(DisbursementStatus.PENDING);
             disbursement.setProviderReference(result.getConversationId());
+            disbursement.setOriginatorConversationId(result.getOriginatorConversationId());
         } else {
             disbursement.setStatus(DisbursementStatus.FAILED);
             disbursement.setFailureReason(result.getMessage());
@@ -398,6 +400,7 @@ public class MpesaDisbursementService {
         if (result.isSuccess()) {
             disbursement.setStatus(DisbursementStatus.PENDING);
             disbursement.setProviderReference(result.getConversationId());
+            disbursement.setOriginatorConversationId(result.getOriginatorConversationId());
         } else {
             disbursement.setStatus(DisbursementStatus.FAILED);
             disbursement.setFailureReason(result.getMessage());
@@ -528,6 +531,7 @@ public class MpesaDisbursementService {
         if (result.isSuccess()) {
             disbursement.setStatus(DisbursementStatus.PENDING);
             disbursement.setProviderReference(result.getConversationId());
+            disbursement.setOriginatorConversationId(result.getOriginatorConversationId());
         } else {
             disbursement.setStatus(DisbursementStatus.FAILED);
             disbursement.setFailureReason(result.getMessage());

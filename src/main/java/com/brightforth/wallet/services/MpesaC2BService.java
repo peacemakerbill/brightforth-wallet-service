@@ -435,6 +435,12 @@ public class MpesaC2BService {
      */
     @Transactional
     public void processConfirmation(MpesaC2BCallbackRequest req) {
+        synchronized (MpesaCreditLock.LOCK) {
+            confirm(req);
+        }
+    }
+
+    private void confirm(MpesaC2BCallbackRequest req) {
         String normalizedPhone = mpesaService.normalizePhone(req.getBillRefNumber().trim());
         String transId    = req.getTransID();
         BigDecimal kesAmount = new BigDecimal(req.getTransAmount());

@@ -62,7 +62,7 @@ public class MpesaService {
 
     public StkPushResult initiateStkPush(MpesaStkPushRequest req) {
         String token     = getAccessToken();
-        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        String timestamp = LocalDateTime.now(java.time.ZoneId.of("Africa/Nairobi")).format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         String password  = Base64.getEncoder().encodeToString(
                 (config.getShortcode() + config.getPasskey() + timestamp).getBytes(StandardCharsets.UTF_8));
 
@@ -130,8 +130,7 @@ public class MpesaService {
     }
 
     public StkQueryResult queryStkPushStatus(String checkoutRequestId) {
-        String token     = getAccessToken();
-        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        String timestamp = LocalDateTime.now(java.time.ZoneId.of("Africa/Nairobi")).format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         String password  = Base64.getEncoder().encodeToString(
                 (config.getShortcode() + config.getPasskey() + timestamp).getBytes(StandardCharsets.UTF_8));
 
@@ -142,6 +141,7 @@ public class MpesaService {
         body.put("CheckoutRequestID", checkoutRequestId);
 
         try {
+            String token = getAccessToken();
             String respBody = post(config.baseUrl() + "/mpesa/stkpushquery/v1/query", token, body);
             log.info("STK Push query response: {}", LogSafe.body(respBody));
             JsonNode node = objectMapper.readTree(respBody);
@@ -156,10 +156,14 @@ public class MpesaService {
             if (resultCode == null || resultCode.isBlank()) {
                 return new StkQueryResult(false, null, "Safaricom sent no result for this prompt yet");
             }
+            // 4999 means the prompt is still being processed. It is not a result, so the deposit must stay pending.
+            if ("4999".equals(resultCode)) {
+                return new StkQueryResult(false, null, "it is still being processed");
+            }
             return new StkQueryResult(true, resultCode, node.path("ResultDesc").asString(""));
         } catch (Exception e) {
             log.error("STK Push query failed: checkoutRequestId={}", checkoutRequestId, e);
-            return new StkQueryResult(false, null, "Safaricom could not be reached: " + e.getMessage(), false);
+            return new StkQueryResult(false, null, "Safaricom could not be reached just now", false);
         }
     }
 
@@ -314,9 +318,9 @@ public class MpesaService {
         }
 
         MpesaConfig.TransactionStatus cfg = config.getTransactionStatus();
-        String token = getAccessToken();
-        String securityCredential = securityCredentialService.encrypt(
-                cfg.getInitiatorPassword(), config.getCertificatePath());
+        if (cfg.getInitiatorName() == null || cfg.getInitiatorName().isBlank()) {
+            return new MpesaAsyncResponse(false, "Set MPESA_INITIATOR_NAME and MPESA_INITIATOR_PASSWORD first", null, null);
+        }
 
         // Safaricom's TransactionStatusQuery expects every one of these keys
         // present in the JSON body, even when a value is unused -
@@ -329,7 +333,7 @@ public class MpesaService {
         // for Remarks/Occasion match a confirmed-working captured payload.
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("Initiator", cfg.getInitiatorName());
-        body.put("SecurityCredential", securityCredential);
+        body.put("SecurityCredential", "");
         body.put("CommandID", "TransactionStatusQuery");
         body.put("TransactionID", hasTxId ? req.getTransactionId() : "");
         body.put("OriginalConversationID", hasOcid ? req.getOriginalConversationId() : "");
@@ -341,6 +345,9 @@ public class MpesaService {
         body.put("Occasion", req.getOccasion() != null && !req.getOccasion().isBlank() ? req.getOccasion() : "ok");
 
         try {
+            String token = getAccessToken();
+            body.put("SecurityCredential", securityCredentialService.encrypt(
+                    cfg.getInitiatorPassword(), config.getCertificatePath()));
             String respBody = post(config.baseUrl() + "/mpesa/transactionstatus/v1/query", token, body);
             log.info("Transaction Status response: {}", LogSafe.body(respBody));
             return parseAsyncAck(respBody, "Transaction Status");
@@ -423,7 +430,9 @@ public class MpesaService {
 
     public PullTransactionResponse registerPullTransactions() {
         MpesaConfig.PullTransactions cfg = config.getPullTransactions();
-        String token = getAccessToken();
+        if (cfg.getNominatedNumber() == null || cfg.getNominatedNumber().isBlank()) {
+            return new PullTransactionResponse(false, "Set MPESA_PULL_NOMINATED_NUMBER first", null, null, null, null, null, null);
+        }
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ShortCode", cfg.getShortcode() != null ? cfg.getShortcode() : config.getShortcode());
@@ -432,6 +441,7 @@ public class MpesaService {
         body.put("CallBackURL", cfg.getCallbackUrl());
 
         try {
+            String token = getAccessToken();
             String respBody = post(config.baseUrl() + "/pulltransactions/v1/register", token, body);
             log.info("Pull Transactions registration response: {}", LogSafe.body(respBody));
             JsonNode node = objectMapper.readTree(respBody);
@@ -452,7 +462,6 @@ public class MpesaService {
 
     public PullTransactionResponse queryPullTransactions(LocalDateTime startDate, LocalDateTime endDate, int offsetValue) {
         MpesaConfig.PullTransactions cfg = config.getPullTransactions();
-        String token = getAccessToken();
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
         Map<String, Object> body = new LinkedHashMap<>();
@@ -462,6 +471,7 @@ public class MpesaService {
         body.put("OffSetValue", String.valueOf(offsetValue));
 
         try {
+            String token = getAccessToken();
             String respBody = post(config.baseUrl() + "/pulltransactions/v1/query", token, body);
             log.info("Pull Transactions query response: {}", LogSafe.body(respBody));
             return parsePullTransactionsResponse(respBody);
@@ -476,7 +486,8 @@ public class MpesaService {
         JsonNode node = objectMapper.readTree(respBody);
 
         String responseCode = firstNonBlank(node, "ResponseCode", "ResponseStatus", "Response Status");
-        boolean success = "0".equals(responseCode) || "1000".equals(responseCode);
+        // 1001 is Safaricom's answer when the period simply has no payments in it.
+        boolean success = "0".equals(responseCode) || "1000".equals(responseCode) || "1001".equals(responseCode);
         String message = firstNonBlankOrDefault(node, "Unknown", "ResponseMessage", "ResponseDescription", "Response Description");
         String refId = node.path("ResponseRefID").asString("");
 

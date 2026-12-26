@@ -7,6 +7,8 @@ import com.brightforth.wallet.models.dto.PendingReconciliationItem;
 import com.brightforth.wallet.models.MpesaOperation;
 import com.brightforth.wallet.models.NameCheck;
 import com.brightforth.wallet.models.ReconciliationRun;
+import com.brightforth.wallet.models.UnmatchedPayment;
+import com.brightforth.wallet.services.PullTransactionService;
 import com.brightforth.wallet.services.DepositService;
 import com.brightforth.wallet.services.DisbursementService;
 import com.brightforth.wallet.services.MpesaOperationsService;
@@ -64,6 +66,7 @@ public class AdminReconciliationController {
     private final MpesaOperationsService mpesaOperationsService;
     private final ReconciliationRunService reconciliationRunService;
     private final NameCheckStore nameCheckStore;
+    private final PullTransactionService pullTransactionService;
 
     /** Everything currently PENDING, across Deposit/Disbursement/Transfer/Payment/M-Pesa operations, oldest first. */
     @GetMapping("/pending")
@@ -120,6 +123,13 @@ public class AdminReconciliationController {
             @RequestParam(required = false) String kind, Pageable pageable) {
         PagedModel<NameCheck> body = new PagedModel<>(nameCheckStore.list(kind, pageable));
         return ResponseEntity.ok(ApiResponse.success("Name checks retrieved", body));
+    }
+
+    /** M-Pesa payments that reached the paybill or till but belong to no wallet, newest first. */
+    @GetMapping("/unmatched")
+    public ResponseEntity<ApiResponse<PagedModel<UnmatchedPayment>>> getUnmatchedPayments(Pageable pageable) {
+        PagedModel<UnmatchedPayment> body = new PagedModel<>(pullTransactionService.unmatched(pageable));
+        return ResponseEntity.ok(ApiResponse.success("Unmatched payments retrieved", body));
     }
 
     // Deposit resolution
