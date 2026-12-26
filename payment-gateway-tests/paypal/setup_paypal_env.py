@@ -16,6 +16,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from test_mpesa import ENV_FILE, env_values  # noqa: E402
 
 SANDBOX = "https://api-m.sandbox.paypal.com"
+WEBHOOK_NOTE = [
+    '# Webhook ID: lets PayPal tell the wallet what happened. While empty, every PayPal notification is refused.',
+    '# 1. developer.paypal.com/dashboard, choose Sandbox (or Live), Apps & Credentials, open your app, Add Webhook.',
+    '# 2. URL: https://YOUR-PUBLIC-ADDRESS/payments/paypal/webhook  (public and permanent, localhost will not work)',
+    '# 3. Events: Checkout order approved, Payment capture completed, Vault payment token created,',
+    '#    and every Payment payouts-item event.',
+    '# 4. Paste the Webhook ID that PayPal shows below and restart the wallet.',
+    '# payment-gateway-tests/paypal does not need it: the test makes its own and removes it.',
+]
 
 
 def token_reply(client_id, secret):
@@ -56,11 +65,32 @@ def set_values(values, comment_if_empty):
         f.write(end.join(lines) + end)
 
 
+def add_webhook_note():
+    """Puts the instructions above PAYPAL_WEBHOOK_ID in .env, once. Adds the empty setting if there is none."""
+    with open(ENV_FILE, encoding="utf-8", newline="") as f:
+        text = f.read()
+    end = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines()
+    if WEBHOOK_NOTE[0] in lines:
+        return False
+    at = next((i for i, line in enumerate(lines) if re.match(r"\s*(?:#\s*)?(?:export\s+)?PAYPAL_WEBHOOK_ID\s*=", line)), None)
+    if at is None:
+        at = len(lines)
+        lines.append("PAYPAL_WEBHOOK_ID=")
+    lines[at:at] = WEBHOOK_NOTE
+    with open(ENV_FILE, "w", encoding="utf-8", newline="") as f:
+        f.write(end.join(lines) + end)
+    return True
+
+
 def main():
     if not os.path.isfile(ENV_FILE):
         sys.exit(f"x No wallet .env at {ENV_FILE}")
     if subprocess.run(["git", "-C", os.path.dirname(ENV_FILE), "check-ignore", "-q", ".env"], check=False).returncode:
         sys.exit("x git does not ignore the wallet .env, so nothing was written.")
+    if "--comments" in sys.argv[1:]:
+        print("ok  Added the webhook instructions to .env." if add_webhook_note() else "ok  The instructions are already there.")
+        return
     env = env_values()
     print("PayPal sandbox setup. Copy both values from developer.paypal.com, Apps & Credentials, with Sandbox selected.")
     print("They stay hidden as you paste. Press Enter to keep a value that is already saved.\n")
@@ -75,10 +105,14 @@ def main():
     if status != 200:
         sys.exit(f"x PayPal refused these credentials ({status}). Check that both come from the same Sandbox app. Nothing was written.")
 
-    set_values({"PAYPAL_ENV": "sandbox", "PAYPAL_BASE_URL": "", "PAYPAL_CLIENT_ID": client_id, "PAYPAL_CLIENT_SECRET": secret},
-               ["PAYPAL_RETURN_URL", "PAYPAL_CANCEL_URL"])
+    values = {"PAYPAL_ENV": "sandbox", "PAYPAL_CLIENT_ID": client_id, "PAYPAL_CLIENT_SECRET": secret}
+    # An override left from a test would send the wallet elsewhere, so it is emptied. It is not added where there is none.
+    if env.get("PAYPAL_BASE_URL"):
+        values["PAYPAL_BASE_URL"] = ""
+    set_values(values, ["PAYPAL_RETURN_URL", "PAYPAL_CANCEL_URL"])
+    add_webhook_note()
     print("\nok  PayPal accepted the credentials.")
-    print("ok  Saved PAYPAL_ENV, PAYPAL_BASE_URL (empty, so the sandbox address is used), PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET.")
+    print("ok  Saved PAYPAL_ENV, PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET.")
     print("\nWhat this app is allowed to do:")
     scopes = reply.get("scope", "")
     for label, part in (("Payouts (withdrawals)", "payments/payouts"), ("Save payment methods (deposits and linking)", "vault/payment-tokens"),

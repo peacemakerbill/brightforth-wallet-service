@@ -19,6 +19,10 @@ You do not need to add a webhook. The test registers one for its temporary addre
 
 The values go only into the wallet's `.env`, after PayPal has accepted them.
 
+For normal use the wallet also needs `PAYPAL_WEBHOOK_ID`. The steps are written above it in `.env.example`. To add the same comment to your `.env`:
+
+    python3 setup_paypal_env.py --comments
+
 ## 3. Run the tests
 
     python3 test_paypal.py
