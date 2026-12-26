@@ -746,7 +746,7 @@
             "url": "{{baseUrl}}/api/v1/admin/wallet/b2b/pay",
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"kind\": \"PAYBILL\",\n  \"receiverShortcode\": \"string\",\n  \"accountReference\": \"string\",\n  \"amount\": 1000,\n  \"currency\": \"KES\",\n  \"remarks\": \"string\",\n  \"reference\": \"string\",\n  \"verifyRecipient\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"

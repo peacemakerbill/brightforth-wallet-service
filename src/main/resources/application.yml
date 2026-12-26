@@ -98,10 +98,7 @@ mpesa:
       initiator-name: ${MPESA_B2B_INITIATOR_NAME:${MPESA_INITIATOR_NAME:}}
       initiator-password: ${MPESA_B2B_INITIATOR_PASSWORD:${MPESA_INITIATOR_PASSWORD:}}
       shortcode: ${MPESA_B2B_SHORTCODE:}
-      receiver-shortcode: ${MPESA_B2B_RECEIVER_SHORTCODE:}
-      command-id: ${MPESA_B2B_COMMAND_ID:BusinessPayBill}   # BusinessPayBill | BusinessBuyGoods | MerchantToMerchantTransfer | ...
       sender-identifier-type: ${MPESA_B2B_SENDER_IDENTIFIER_TYPE:4}
-      receiver-identifier-type: ${MPESA_B2B_RECEIVER_IDENTIFIER_TYPE:4}
       queue-timeout-url: ${MPESA_B2B_TIMEOUT_URL:${PUBLIC_URL:${MPESA_PUBLIC_URL:}}/payments/mpesa/b2b/timeout}
       result-url: ${MPESA_B2B_RESULT_URL:${PUBLIC_URL:${MPESA_PUBLIC_URL:}}/payments/mpesa/b2b/result}
       min-amount: 10

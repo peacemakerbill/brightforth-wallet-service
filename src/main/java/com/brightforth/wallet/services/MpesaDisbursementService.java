@@ -344,7 +344,7 @@ public class MpesaDisbursementService {
 
         if (request.isVerifyRecipient()) {
             QueryOrgInfoRequest orgInfoRequest = new QueryOrgInfoRequest();
-            orgInfoRequest.setIdentifierType(request.getReceiverIdentifierTypeForVerification());
+            orgInfoRequest.setIdentifierType(request.identifierType());
             orgInfoRequest.setIdentifier(request.getReceiverShortcode());
 
             QueryOrgInfoResponse orgInfo = mpesaService.queryOrgInfo(orgInfoRequest);
@@ -372,11 +372,8 @@ public class MpesaDisbursementService {
             }
 
             verifiedRecipientName = orgInfo.getOrganizationName();
-            String verifiedIdType = request.getReceiverIdentifierTypeForVerification();
-            if ("2".equals(verifiedIdType) || "4".equals(verifiedIdType)) {
-                orgOwnerService.recordVerified("2".equals(verifiedIdType) ? "TILL" : "PAYBILL", request.getReceiverShortcode(),
-                        verifiedRecipientName, initiatedByUserId);
-            }
+            orgOwnerService.recordVerified(request.till() ? "TILL" : "PAYBILL", request.getReceiverShortcode(),
+                    verifiedRecipientName, initiatedByUserId);
             verifiedChargeProfileId = orgInfo.getChargeProfileId();
             log.info("B2B Hakikisha verified receiverShortcode={} as organizationName={}",
                     request.getReceiverShortcode(), verifiedRecipientName);
@@ -509,8 +506,7 @@ public class MpesaDisbursementService {
         send.setAmount(kesToSend);
         send.setCurrency("KES");
         send.setReceiverShortcode(number);
-        send.setCommandId("TILL".equals(kind) ? "BusinessBuyGoods" : "BusinessPayBill");
-        send.setReceiverIdentifierType(OrgOwnerService.identifierType(kind));
+        send.setKind(kind);
         send.setAccountReference(account.isEmpty() ? "Brightforth" : account);
         send.setRemarks(request.getRemarks() == null || request.getRemarks().isBlank()
                 ? "Payment from a Brightforth wallet" : request.getRemarks().trim());

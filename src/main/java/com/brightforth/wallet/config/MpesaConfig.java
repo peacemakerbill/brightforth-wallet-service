@@ -88,9 +88,7 @@ public class MpesaConfig {
         private String initiatorName;
         private String initiatorPassword;
         private String shortcode;
-        private String commandId; // BusinessPayBill | BusinessBuyGoods | MerchantToMerchantTransfer | ...
         private String senderIdentifierType = "4";
-        private String receiverIdentifierType = "4";
         private String queueTimeoutUrl;
         private String resultUrl;
 

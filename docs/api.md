@@ -130,7 +130,7 @@ How to read the tables:
 | `POST` | `/api/v1/admin/wallet/adjustment-requests/{id}/reject` | ADMIN or FINANCE | Body: {"note": "Why it is rejected"}. | `note` |
 | `GET` | `/api/v1/admin/wallet/adjustments` | ADMIN or FINANCE | Every manual adjustment (credit and debit), optionally filtered to one user via ?userId=. Query `userId` (optional). |  |
 | `GET` | `/api/v1/admin/wallet/alerts` | ADMIN or FINANCE | Alerts. |  |
-| `POST` | `/api/v1/admin/wallet/b2b/pay` | ADMIN or FINANCE | ==================== B2B (BUSINESS TO BUSINESS) ==================== | `amount`, `receiverShortcode`, `commandId`, `accountReference`, `remarks`, `reference`, `verifyRecipient`, `receiverIdentifierTypeForVerification`, `currency`, `receiverIdentifierType` |
+| `POST` | `/api/v1/admin/wallet/b2b/pay` | ADMIN or FINANCE | ==================== B2B (BUSINESS TO BUSINESS) ==================== | `amount`, `kind` (TILL or PAYBILL), `receiverShortcode`, `accountReference`, `remarks`, `reference`, `verifyRecipient`, `currency` |
 | `POST` | `/api/v1/admin/wallet/b2b/query-org-info` | ADMIN or FINANCE | Query org info. | `identifierType`, `identifier` |
 | `GET` | `/api/v1/admin/wallet/disbursements/pending` | ADMIN or FINANCE | ==================== DISBURSEMENTS ==================== |  |
 | `POST` | `/api/v1/admin/wallet/mpesa/b2pochi/pay` | ADMIN or FINANCE | ==================== B2POCHI (BUSINESS TO POCHI LA BIASHARA) ==================== | `amount`, `phoneNumber`, `remarks`, `occasion`, `reference`, `currency` |

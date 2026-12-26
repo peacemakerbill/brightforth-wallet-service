@@ -134,26 +134,9 @@
 			"description": "M-Pesa organization shortcode that funds move from (payer) in B2B transactions."
 		},
 		{
-			"name": "mpesa.daraja.b2b.receiver-shortcode",
-			"type": "java.lang.String",
-			"description": "M-Pesa shortcode of the receiving organization in a B2B transaction."
-		},
-		{
-			"name": "mpesa.daraja.b2b.command-id",
-			"type": "java.lang.String",
-			"description": "B2B transaction type: 'BusinessPayBill', 'BusinessBuyGoods', or 'MerchantToMerchantTransfer'.",
-			"defaultValue": "BusinessPayBill"
-		},
-		{
 			"name": "mpesa.daraja.b2b.sender-identifier-type",
 			"type": "java.lang.Integer",
 			"description": "Type of shortcode sending funds in a B2B transaction. 4 = organization shortcode.",
-			"defaultValue": 4
-		},
-		{
-			"name": "mpesa.daraja.b2b.receiver-identifier-type",
-			"type": "java.lang.Integer",
-			"description": "Type of shortcode receiving funds in a B2B transaction. 4 = organization shortcode.",
 			"defaultValue": 4
 		},
 		{
@@ -787,27 +770,6 @@
 				{
 					"value": "PromotionPayment",
 					"description": "Promotional or reward payment to a customer."
-				}
-			]
-		},
-		{
-			"name": "mpesa.daraja.b2b.command-id.values",
-			"values": [
-				{
-					"value": "BusinessPayBill",
-					"description": "Pay bill from one business shortcode to another."
-				},
-				{
-					"value": "BusinessBuyGoods",
-					"description": "Buy goods from one business shortcode to another (till payment)."
-				},
-				{
-					"value": "MerchantToMerchantTransfer",
-					"description": "Transfer funds between merchant accounts."
-				},
-				{
-					"value": "BusinessTransferFromMMFToUtility",
-					"description": "Transfer from Merchant Mobile Fund to Utility account."
 				}
 			]
 		},

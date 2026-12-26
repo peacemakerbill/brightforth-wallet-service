@@ -14,12 +14,14 @@ public class MpesaB2BRequest {
     @DecimalMin("10.00")
     private BigDecimal amount;
 
+    /** TILL or PAYBILL, chosen by the person paying. It decides the Daraja command and the receiver's identifier type. */
+    @NotBlank
+    @jakarta.validation.constraints.Pattern(regexp = "(?i)TILL|PAYBILL", message = "kind must be TILL or PAYBILL")
+    private String kind;
+
     /** Receiver's paybill/till shortcode - NOT a phone number. */
     @NotBlank
     private String receiverShortcode;
-
-    /** BusinessPayBill | BusinessBuyGoods | MerchantToMerchantTransfer. Defaults to configured value if omitted. */
-    private String commandId;
 
     private String accountReference;
 
@@ -39,13 +41,6 @@ public class MpesaB2BRequest {
     private boolean verifyRecipient = false;
 
     /**
-     * IdentifierType for the Hakikisha check when verifyRecipient=true.
-     * "2" = Lipa na M-PESA till number, "4" = PayBill/other shortcode.
-     * Defaults to "4" since receiverShortcode is a paybill in the common case.
-     */
-    private String receiverIdentifierTypeForVerification = "4";
-
-    /**
      * KES or USD - which currency amount above is denominated in.
      * Defaults to KES if omitted, same reasoning as B2PochiRequest.currency
      * - every existing caller has always assumed amount is KES (what
@@ -56,6 +51,17 @@ public class MpesaB2BRequest {
      */
     private String currency;
 
-    /** Safaricom's identifier type of the receiver: 2 for a till, 4 for a paybill. Defaults to the configured value when omitted. */
-    private String receiverIdentifierType;
+    public boolean till() {
+        return "TILL".equalsIgnoreCase(kind);
+    }
+
+    /** BusinessBuyGoods pays a till, BusinessPayBill pays a paybill. */
+    public String commandId() {
+        return till() ? "BusinessBuyGoods" : "BusinessPayBill";
+    }
+
+    /** Safaricom's identifier type of the receiver: 2 for a till, 4 for a paybill. */
+    public String identifierType() {
+        return till() ? "2" : "4";
+    }
 }
