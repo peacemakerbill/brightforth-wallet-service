@@ -5,3 +5,4 @@ target
 postman
 deploy
 *.log
+payment-gateway-tests
