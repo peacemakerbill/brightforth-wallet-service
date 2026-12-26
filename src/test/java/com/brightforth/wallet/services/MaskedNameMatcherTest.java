@@ -32,4 +32,15 @@ class MaskedNameMatcherTest {
     void anInitialCanBeUsedOnlyOnce() {
         assertFalse(MaskedNameMatcher.fits("John Mary Mark", "John", "M******", "K****"));
     }
+
+    @Test
+    void namesSafaricomDoesNotHoldAreAllowed() {
+        assertTrue(MaskedNameMatcher.fits("Bill Graham Peacemaker", "Bill", "", "P******"));
+        assertTrue(MaskedNameMatcher.fits("Bill Graham Peacemaker", "Bill", null, "Peacemaker"));
+    }
+
+    @Test
+    void aMissingSurnameStillDoesNotFit() {
+        assertFalse(MaskedNameMatcher.fits("Bill Graham", "Bill", "", "P******"));
+    }
 }
