@@ -90,7 +90,13 @@ public class StripeDepositService {
 
     public PaymentResponse initiateStripeDeposit(String userId, String userEmail, DepositRequest request,
                                                   Wallet wallet, String idempotencyKey) {
-        String currency = request.getCurrency() != null ? request.getCurrency() : "usd";
+        // The wallet holds USD and is credited with the amount as it stands, so no other currency can be accepted.
+        String currency = request.getCurrency() != null ? request.getCurrency().trim().toUpperCase() : "USD";
+        if (!"USD".equals(currency)) {
+            throw new IllegalArgumentException("Card deposits must be in USD (got: " + currency + ")");
+        }
+        // Stripe charges whole cents, so the wallet must be credited with exactly those.
+        request.setAmount(request.getAmount().setScale(2, java.math.RoundingMode.DOWN));
 
         String customerId = wallet.getStripeCustomerId();
         if (customerId == null) {
@@ -484,9 +490,21 @@ public class StripeDepositService {
 
     // Callbacks
 
-    @Transactional
+    /**
+     * The request that charged a saved card and Stripe's webhook for the same charge arrive together. One lock per
+     * reference lets only the first of them credit the wallet. This holds for a single wallet instance.
+     */
+    private final Object[] creditLocks = java.util.stream.IntStream.range(0, 64).mapToObj(i -> new Object()).toArray();
+
     public void creditWalletFromStripeCallback(String reference, BigDecimal amount, String paymentIntentId,
                                                 String currency, String customerId, String paymentMethodId) {
+        synchronized (creditLocks[Math.floorMod(reference.hashCode(), creditLocks.length)]) {
+            creditOnce(reference, amount, paymentIntentId, currency, customerId, paymentMethodId);
+        }
+    }
+
+    private void creditOnce(String reference, BigDecimal amount, String paymentIntentId,
+                            String currency, String customerId, String paymentMethodId) {
         Deposit deposit = depositRepository.findByReference(reference)
                 .orElseThrow(() -> new IllegalStateException("No pending deposit found for reference=" + reference));
 
