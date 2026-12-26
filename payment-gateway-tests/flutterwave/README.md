@@ -22,6 +22,12 @@ FLUTTERWAVE_WEBHOOK_SECRET_HASH=
 
 The secret hash is a long random value that you choose. `openssl rand -hex 32` makes one. The same value goes in the dashboard under Settings, then Webhooks.
 
+The full steps, including going live, are written in the Flutterwave section of `.env.example`. To add them to your own `.env`, keeping your values:
+
+```
+python3 payment-gateway-tests/flutterwave/add_env_notes.py
+```
+
 ## Run it
 
 ```
