@@ -44,6 +44,12 @@ public class StripeService {
     private final StripeClient stripeClient;
     private final StripeConfig stripeConfig;
 
+    /** Stripe's own sentence for why it refused a card, which is written for the card holder. */
+    private static String declineReason(CardException e) {
+        return e.getStripeError() != null && e.getStripeError().getMessage() != null
+                ? e.getStripeError().getMessage() : "Your card was declined.";
+    }
+
     // Customer
 
     /**
@@ -123,6 +129,8 @@ public class StripeService {
             SetupIntent intent = stripeClient.v1().setupIntents().create(params);
             log.info("Stripe test card confirmed: id={} status={} customerId={}", intent.getId(), intent.getStatus(), customerId);
             return intent;
+        } catch (CardException e) {
+            throw new IllegalArgumentException(declineReason(e), e);
         } catch (StripeException e) {
             throw new RuntimeException("Stripe did not accept that test card: " + e.getMessage(), e);
         }
@@ -249,7 +257,7 @@ public class StripeService {
                     throw new RuntimeException("Stripe deposit failed on re-authentication retry: " + retryEx.getMessage(), retryEx);
                 }
             }
-            throw new RuntimeException("Stripe deposit failed: " + e.getMessage(), e);
+            throw new IllegalArgumentException(declineReason(e), e);
         } catch (StripeException e) {
             throw new RuntimeException("Stripe deposit failed: " + e.getMessage(), e);
         }
@@ -360,7 +368,7 @@ public class StripeService {
      * bank account) directly - raw bank details never touch our servers.
      */
     public ConnectAccountLinkResult createConnectedAccountAndOnboardingLink(
-            String existingAccountId, String email, String userId) {
+            String existingAccountId, String email, String userId, String publicBase) {
         try {
             String accountId = existingAccountId;
 
@@ -394,8 +402,8 @@ public class StripeService {
 
             AccountLinkCreateParams linkParams = AccountLinkCreateParams.builder()
                     .setAccount(accountId)
-                    .setRefreshUrl(stripeConfig.getConnect().getRefreshUrl())
-                    .setReturnUrl(stripeConfig.getConnect().getReturnUrl())
+                    .setRefreshUrl(orOwnPage(stripeConfig.getConnect().getRefreshUrl(), publicBase, "retry"))
+                    .setReturnUrl(orOwnPage(stripeConfig.getConnect().getReturnUrl(), publicBase, "done"))
                     .setType(AccountLinkCreateParams.Type.ACCOUNT_ONBOARDING)
                     .build();
 
@@ -406,6 +414,12 @@ public class StripeService {
         } catch (StripeException e) {
             throw new RuntimeException("Failed to start Stripe Connect onboarding: " + e.getMessage(), e);
         }
+    }
+
+    /** The configured address, or else this service's own bank page. */
+    private static String orOwnPage(String configured, String publicBase, String result) {
+        return configured != null && !configured.isBlank()
+                ? configured : publicBase.replaceAll("/+$", "") + "/pay/bank.html?r=" + result;
     }
 
     /** Used by WalletService.refreshStripeConnectStatus for an on-demand status check, independent of the account.updated webhook. */

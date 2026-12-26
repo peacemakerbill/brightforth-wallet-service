@@ -5,125 +5,142 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>Brightforth card payment</title>
+<title>Brightforth checkout</title>
 <style>
-/* The four styles of the app, light and dark, so this page looks like the screen the person came from. */
-:root{--bg:#F5F7FA;--surface:#FFFFFF;--fill:#EAEFF5;--primary:#0070E0;--accent:#0B5FBF;--text:#0B2545;--muted:#5F6C7B;--line:#E1E7EE;--field:#B9C4D0;--card:18px;--input:14px;
-  --ink:#101014;--coral:#FF5A36;--ok:#1F7A4D;--bad:#C62828;--font:'Inter',system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-:root[data-mode=dark]{--bg:#0B1220;--surface:#121B2D;--fill:#1B2740;--primary:#0B6BD6;--accent:#5AA9FF;--text:#F1F5FB;--muted:#9AA9BF;--line:#223049;--field:#3A4C6B;--ok:#4CC38A;--bad:#FF8A80}
-:root[data-style=gallery]{--bg:#FFFFFF;--surface:#FFFFFF;--fill:#EFEFEF;--primary:#0095F6;--accent:#0074CC;--text:#111111;--muted:#737373;--line:#DBDBDB;--field:#C7C7C7;--card:14px;--input:12px}
-:root[data-style=gallery][data-mode=dark]{--bg:#000000;--surface:#0C0C0C;--fill:#262626;--primary:#0A84E0;--accent:#58AEF7;--text:#F5F5F5;--muted:#A8A8A8;--line:#262626;--field:#3E3E3E}
-:root[data-style=stream]{--bg:#FFFFFF;--surface:#F7F7F8;--fill:#EFEFF1;--primary:#E8244C;--accent:#D01C42;--text:#161823;--muted:#6E7078;--line:#E6E6E8;--field:#C9C9CE;--card:12px;--input:14px}
-:root[data-style=stream][data-mode=dark]{--bg:#000000;--surface:#121212;--fill:#242424;--primary:#E8244C;--accent:#FF4D72;--text:#FFFFFF;--muted:#8E8F96;--line:#2A2A2A;--field:#444444}
-:root[data-style=network]{--bg:#F4F2EE;--surface:#FFFFFF;--fill:#EBE8E2;--primary:#0A66C2;--accent:#0A66C2;--text:#191919;--muted:#666666;--line:#E0DDD6;--field:#B4B1AA;--card:8px;--input:8px}
-:root[data-style=network][data-mode=dark]{--bg:#0F1114;--surface:#1B1F23;--fill:#2A3036;--primary:#0A66C2;--accent:#71B7FB;--text:#EAEAEA;--muted:#9DA5AD;--line:#38434F;--field:#55616D}
+:root{--ink:#101014;--coral:#FF5A36;--coral2:#E8431F;--text:#1A1A22;--muted:#6B6B76;--line:#E3E3E8;--soft:#F7F7F9;--ok:#1F8A55;--bad:#C62828;
+  --font:'Inter',system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 *{box-sizing:border-box}
 [hidden]{display:none !important}
-body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:400 15px/1.55 var(--font);-webkit-font-smoothing:antialiased}
-header{background:var(--ink);border-bottom:3px solid var(--coral);padding:10px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-header img{display:block;height:44px;margin:-4px 0 -4px -10px}
-header span{display:inline-flex;align-items:center;gap:7px;color:#C9C9D1;font-size:13px;font-weight:600}
-main{width:100%;max-width:920px;margin:0 auto;padding:36px 18px 48px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:18px;align-items:start}
-@media (max-width:760px){main{grid-template-columns:minmax(0,1fr);max-width:480px;padding-top:20px}}
-section{background:var(--surface);border:1px solid var(--line);border-radius:var(--card);padding:24px;animation:rise .45s cubic-bezier(.22,1,.36,1) both}
-section + section{animation-delay:.08s}
+body{margin:0;min-height:100vh;color:var(--text);font:400 14px/1.55 var(--font);-webkit-font-smoothing:antialiased}
+.receipt{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:28px 16px;background:var(--soft)}
+.ticket{width:100%;max-width:420px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 6px rgba(16,16,20,.04),0 18px 48px rgba(16,16,20,.08);overflow:hidden;text-align:center;animation:rise .45s cubic-bezier(.22,1,.36,1) both}
+.ticket .top{background:var(--ink);border-bottom:3px solid var(--coral);padding:14px}
+.ticket .top img{display:block;height:40px;margin:0 auto}
+.ticket .inner{padding:30px 30px 26px}
+.mark{width:64px;height:64px;color:var(--ok)}
+.mark circle,.mark path{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .55s ease forwards}
+.mark path{animation-delay:.4s;animation-duration:.35s}
+.ticket h2{margin:14px 0 4px;font-size:19px;letter-spacing:-.01em}
+.ticket p{margin:0;color:var(--muted)}
+.ticket .sum{margin:16px 0 0;font-size:34px;font-weight:700;letter-spacing:-.02em;color:var(--text);font-variant-numeric:tabular-nums}
+dl{margin:22px 0 0;border-top:1px solid var(--line);text-align:left}
+dl div{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}
+dt{color:var(--muted)}
+dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.ticket .next{margin-top:20px}
+.fine{display:flex;align-items:center;gap:7px;margin:0;font-size:12px;color:var(--muted)}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-h1{margin:0;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.amount{margin:6px 0 2px;font-size:40px;line-height:1.15;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.lead{margin:0;color:var(--muted)}
-ul{list-style:none;margin:22px 0 0;padding:18px 0 0;border-top:1px solid var(--line)}
-li{display:flex;gap:11px;margin:0 0 12px;font-size:14px}
-li svg{flex:none;margin-top:2px;color:var(--accent)}
-h2{margin:0 0 16px;font-size:16px;font-weight:700}
-label{display:block;margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--muted)}
-.field{background:var(--surface);border:1px solid var(--field);border-radius:var(--input);padding:14px 15px;margin-bottom:14px;transition:border-color .12s,box-shadow .12s}
-.field.focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
-.field.bad{border-color:var(--bad)}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.go{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px;margin-top:4px;padding:0 20px;border:0;border-radius:999px;background:var(--primary);color:#fff;font:700 15px var(--font);cursor:pointer;transition:filter .12s,transform .12s}
-.go:hover:enabled{filter:brightness(1.08)}
+@keyframes draw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;animation-delay:0s !important}}
+body{background:#fff}
+.checkout{min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.summary{background:var(--ink);color:#fff;padding:40px 24px;display:flex;justify-content:flex-end}
+.pay{padding:40px 24px;display:flex;justify-content:flex-start;box-shadow:-18px 0 40px rgba(16,16,20,.10)}
+.column{width:100%;max-width:380px;margin:0 40px;display:flex;flex-direction:column}
+.summary img{width:190px;height:auto;margin:-10px 0 44px -14px}
+.what{margin:0;color:#B4B4BE;font-size:15px;font-weight:500}
+.amount{margin:4px 0 0;font-size:40px;line-height:1.2;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.items{margin:30px 0 0;padding:0;list-style:none}
+.items li{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #2A2A33}
+.items small{display:block;color:#9C9CA8;font-size:12px}
+.items li.total{border:0;font-weight:700;font-size:15px}
+.summary .fine{margin-top:auto;padding-top:30px;color:#8A8A96}
+h1{margin:0 0 22px;font-size:18px;font-weight:700;letter-spacing:-.01em}
+.label{display:block;margin:0 0 7px;font-size:13px;font-weight:600;color:#4B4B57}
+.group{border-radius:10px;box-shadow:0 1px 3px rgba(16,16,20,.08)}
+.box{position:relative;border:1px solid var(--line);background:#fff;padding:13px 13px;min-height:44px}
+.group > .box{border-radius:10px 10px 0 0}
+.pair{display:grid;grid-template-columns:1fr 1fr;margin-top:-1px}
+.pair .box:first-child{border-radius:0 0 0 10px}
+.pair .box:last-child{border-radius:0 0 10px 0;margin-left:-1px}
+.box.focus{border-color:var(--coral);box-shadow:0 0 0 3px rgba(255,90,54,.18);z-index:1}
+.box.bad{border-color:var(--bad);z-index:1}
+.go{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;margin-top:22px;border:0;border-radius:999px;background:var(--coral);color:#fff;font:700 15px var(--font);cursor:pointer;transition:background .12s,transform .12s}
+.go:hover:enabled{background:var(--coral2)}
 .go:active:enabled{transform:scale(.99)}
 .go:disabled{opacity:.55;cursor:default}
-.spin{width:17px;height:17px;border-radius:50%;border:2.5px solid rgba(255,255,255,.4);border-top-color:#fff;animation:spin .8s linear infinite;display:none}
+.spin{width:16px;height:16px;border-radius:50%;border:2.5px solid rgba(255,255,255,.45);border-top-color:#fff;animation:spin .8s linear infinite;display:none}
 .busy .spin{display:block}
+.busy > svg{display:none}
 @keyframes spin{to{transform:rotate(360deg)}}
-#msg{margin:12px 0 0;min-height:21px;font-size:14px;color:var(--muted)}
+#msg{margin:12px 0 0;min-height:21px;text-align:center;color:var(--muted)}
 #msg.err{color:var(--bad);font-weight:600}
-#test{margin-top:14px;padding-top:18px;border-top:1px dashed var(--field)}
-#test h3{display:flex;align-items:center;gap:8px;margin:0 0 3px;font-size:14px}
-#test h3 b{padding:1px 9px;border-radius:999px;background:var(--coral);color:#fff;font-size:11px;letter-spacing:.05em;text-transform:uppercase}
-#test p{margin:0 0 12px;font-size:13px;color:var(--muted)}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-@media (max-width:420px){.cards{grid-template-columns:1fr}}
-.cards button{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 16px;border:1px solid var(--line);border-radius:999px;background:var(--fill);color:var(--text);font:600 13px var(--font);cursor:pointer;transition:border-color .12s}
-.cards button:hover:enabled{border-color:var(--primary)}
-.cards button:disabled{opacity:.55;cursor:default}
-.cards small{display:block;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
-.cards svg{flex:none;color:var(--accent)}
-.done{text-align:center;padding:14px 4px}
-.done svg{width:92px;height:92px;color:var(--ok)}
-.done svg circle,.done svg path{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .6s ease forwards}
-.done svg path{animation-delay:.45s;animation-duration:.4s}
-@keyframes draw{to{stroke-dashoffset:0}}
-.done h2{margin:16px 0 6px;font-size:20px}
-.done p{margin:0;color:var(--muted)}
-:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;animation-delay:0s !important}}
+#test{margin-top:10px}
+.rule{display:flex;align-items:center;gap:12px;margin:0 0 12px;font-size:12px;color:var(--muted)}
+.rule::before,.rule::after{content:"";flex:1;height:1px;background:var(--line)}
+#cards{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#cards button{padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--text);font:600 13px var(--font);cursor:pointer;transition:border-color .12s,background .12s}
+#cards button:hover:enabled{border-color:var(--ink);background:var(--soft)}
+#cards button:disabled{opacity:.5;cursor:default}
+.pay .fine{justify-content:center;margin-top:auto;padding-top:30px;text-align:center}
+@media (max-width:820px){
+  .checkout{grid-template-columns:minmax(0,1fr);min-height:0}
+  .summary,.pay{justify-content:center;box-shadow:none;padding:26px 18px}
+  .column{max-width:440px;margin:0}
+  .summary img{width:150px;margin-bottom:24px}
+  .summary .fine{display:none}
+}
 </style>
 </head>
 <body>
-<header>
-  <img src="logo.svg" alt="Brightforth">
-  <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FF5A36" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Secure payment</span>
-</header>
-<main>
-  <section>
-    <h1 id="title">Add money</h1>
-    <div class="amount" id="amount">&nbsp;</div>
-    <p class="lead" id="lead">To your Brightforth wallet</p>
-    <ul>
-      <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v5c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Your card details go straight to Stripe and never reach Brightforth.</span></li>
-      <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg><span>The card is kept for next time. You can remove it under Wallet, then Cards.</span></li>
-    </ul>
-  </section>
-  <section id="panel">
-    <form id="form" novalidate>
-      <h2>Card details</h2>
-      <label>Card number</label><div class="field" id="number"></div>
-      <div class="row">
-        <div><label>Expiry date</label><div class="field" id="expiry"></div></div>
-        <div><label>Security code</label><div class="field" id="cvc"></div></div>
+<div class="checkout" id="checkout">
+  <aside class="summary">
+    <div class="column">
+      <img src="logo.svg" alt="Brightforth">
+      <p class="what" id="what">Add money to your wallet</p>
+      <div class="amount" id="amount">&nbsp;</div>
+      <ul class="items">
+        <li><div><span id="item">Wallet top up</span><small id="itemnote">Credited as soon as the card is approved</small></div><span id="line">&nbsp;</span></li>
+        <li class="total"><span>Total due today</span><span id="total">&nbsp;</span></li>
+      </ul>
+      <p class="fine"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Your card details go straight to Stripe and never reach Brightforth.</span></p>
+    </div>
+  </aside>
+  <main class="pay">
+    <form class="column" id="form" novalidate>
+      <h1 id="title">Pay with card</h1>
+      <span class="label">Card information</span>
+      <div class="group">
+        <div class="box" id="number"></div>
+        <div class="pair"><div class="box" id="expiry"></div><div class="box" id="cvc"></div></div>
       </div>
-      <button class="go" id="pay" type="submit" disabled><span class="spin"></span><span id="paytext">Pay now</span></button>
+      <button class="go" id="pay" type="submit" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="spin"></span><span id="paytext">Pay</span></button>
       <p id="msg" role="status"></p>
       <div id="test" hidden>
-        <h3>Test cards <b>Test mode</b></h3>
-        <p>One tap uses the card. No real money moves.</p>
-        <div class="cards" id="cards"></div>
+        <p class="rule">Test mode: pay with a test card</p>
+        <div id="cards"></div>
       </div>
+      <p class="fine">The card is kept for next time. Remove it under Wallet, then Cards.</p>
     </form>
-    <div class="done" id="done" hidden role="status">
-      <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="50" cy="50" r="45" pathLength="1"/><path d="M30 52l14 14 27-30" pathLength="1"/></svg>
-      <h2 id="donetitle">Payment received</h2>
-      <p id="donetext">Go back to Brightforth. You can close this tab.</p>
+  </main>
+</div>
+<div class="receipt" id="done" hidden role="status">
+  <div class="ticket">
+    <div class="top"><img src="logo.svg" alt="Brightforth"></div>
+    <div class="inner">
+      <svg class="mark" id="mark" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="50" cy="50" r="45" pathLength="1"/><path d="M30 52l14 14 27-30" pathLength="1"/></svg>
+      <h2 id="donetitle">Payment successful</h2>
+      <div class="sum" id="donesum"></div>
+      <dl id="details">
+        <div><dt>Paid to</dt><dd>Brightforth wallet</dd></div>
+        <div><dt>Date</dt><dd id="when"></dd></div>
+        <div><dt>Reference</dt><dd id="ref"></dd></div>
+      </dl>
+      <p class="next" id="donetext">You can close this tab and go back to Brightforth.</p>
     </div>
-  </section>
-</main>
+  </div>
+  <p class="fine"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Card processed by Stripe</span></p>
+</div>
 <script src="https://js.stripe.com/v3/"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-  var root = document.documentElement;
-  var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  root.setAttribute('data-style', params.get('style') || 'ledger');
-  root.setAttribute('data-mode', params.get('mode') || (dark ? 'dark' : 'light'));
-
   var secret = params.get('cs');
   // A secret that starts with seti_ belongs to a SetupIntent: the card is only saved, nothing is charged.
   var saving = !!secret && secret.indexOf('seti_') === 0;
   var button = $('pay');
-  var stripe, number;
+  var stripe, number, intentNow;
 
   function say(text, kind) { $('msg').textContent = text; $('msg').className = kind || ''; }
   function working(on) {
@@ -131,22 +148,38 @@ label{display:block;margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing
     button.disabled = on;
     Array.prototype.forEach.call($('cards').children, function (b) { b.disabled = on; });
   }
-  function finished(title, text) {
-    $('form').hidden = true;
+  function finished(title, good) {
+    $('checkout').hidden = true;
     $('donetitle').textContent = title;
-    $('donetext').textContent = text;
     $('done').hidden = false;
+    if (!good) { $('mark').style.display = 'none'; }
   }
   function succeeded() {
-    if (saving) finished('Card saved', 'Go back to Brightforth and tap I have added it. You can close this tab.');
-    else finished('Payment received', 'Go back to Brightforth and tap the payment in Activity to check it. You can close this tab.');
+    var when = new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    $('when').textContent = when;
+    $('ref').textContent = secret.split('_secret_')[0].slice(-12).toUpperCase();
+    if (saving) {
+      $('details').hidden = true;
+      $('donetext').textContent = 'Go back to Brightforth and tap I have added it. You can close this tab.';
+      finished('Card saved', true);
+    } else {
+      $('donesum').textContent = money(intentNow);
+      finished('Payment successful', true);
+    }
+  }
+  function money(intent) {
+    return intent ? intent.currency.toUpperCase() + ' ' + (intent.amount / 100).toFixed(2) : '';
   }
 
   if (saving) {
     document.title = 'Brightforth save a card';
-    $('title').textContent = 'Add a card';
-    $('amount').textContent = 'Save a card';
-    $('lead').textContent = 'Nothing is charged now';
+    $('what').textContent = 'Add a card to your wallet';
+    $('amount').textContent = 'No charge';
+    $('item').textContent = 'Saved card';
+    $('itemnote').textContent = 'Used the next time you add money';
+    $('line').textContent = 'USD 0.00';
+    $('total').textContent = 'USD 0.00';
+    $('title').textContent = 'Save your card';
     $('paytext').textContent = 'Save card';
   }
   if (!secret) { say('This link is missing its payment reference. Go back to Brightforth and start again.', 'err'); return; }
@@ -174,9 +207,9 @@ label{display:block;margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing
   }
 
   function fields() {
-    var css = getComputedStyle(root);
+    var css = getComputedStyle(document.documentElement);
     var colour = function (name) { return css.getPropertyValue(name).trim(); };
-    var style = { base: { fontSize: '16px', color: colour('--text'), iconColor: colour('--accent'), '::placeholder': { color: colour('--muted') } },
+    var style = { base: { fontSize: '15px', fontFamily: 'Inter, system-ui, sans-serif', color: colour('--text'), iconColor: colour('--muted'), '::placeholder': { color: colour('--muted') } },
                   invalid: { color: colour('--bad'), iconColor: colour('--bad') } };
     var elements = stripe.elements();
     var make = function (type, id, options) {
@@ -190,7 +223,7 @@ label{display:block;margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing
       });
       return element;
     };
-    number = make('cardNumber', 'number', { showIcon: true, disableLink: true });
+    number = make('cardNumber', 'number', { showIcon: true, disableLink: true, placeholder: '1234 1234 1234 1234' });
     make('cardExpiry', 'expiry');
     make('cardCvc', 'cvc');
   }
@@ -199,20 +232,15 @@ label{display:block;margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing
     var list = [
       ['pm_card_visa', 'Visa', '4242 4242 4242 4242'],
       ['pm_card_mastercard', 'Mastercard', '5555 5555 5555 4444'],
-      ['pm_card_amex', 'American Express', '3782 822463 10005'],
-      ['pm_card_threeDSecure2Required', 'Asks the bank to approve', '4000 0000 0000 3220'],
-      ['pm_card_chargeDeclined', 'Declined card', '4000 0000 0000 0002']
+      ['pm_card_amex', 'Amex', '3782 822463 10005'],
+      ['pm_card_threeDSecure2Required', 'Bank approval', '4000 0000 0000 3220'],
+      ['pm_card_chargeDeclined', 'Declined', '4000 0000 0000 0002']
     ];
     list.forEach(function (card) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>';
-      var words = document.createElement('span');
-      words.textContent = card[1];
-      var digits = document.createElement('small');
-      digits.textContent = card[2];
-      words.appendChild(digits);
-      b.appendChild(words);
+      b.textContent = card[1];
+      b.title = 'Test number ' + card[2];
       b.addEventListener('click', function () { confirmWith(card[0]); });
       $('cards').appendChild(b);
     });
@@ -229,9 +257,18 @@ label{display:block;margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing
       return look.then(function (result) {
         if (result.error) throw new Error(result.error.message);
         var intent = result.setupIntent || result.paymentIntent;
-        if (!saving) $('amount').textContent = intent.currency.toUpperCase() + ' ' + (intent.amount / 100).toFixed(2);
+        if (!saving) {
+          intentNow = intent;
+          ['amount', 'line', 'total'].forEach(function (id) { $(id).textContent = money(intent); });
+          $('paytext').textContent = 'Pay ' + money(intent);
+        }
         if (intent.status === 'succeeded') { succeeded(); return; }
-        if (intent.status === 'canceled') { finished('This payment was cancelled', 'Go back to Brightforth and start again.'); $('done').querySelector('svg').hidden = true; return; }
+        if (intent.status === 'canceled') {
+          $('details').hidden = true;
+          $('donetext').textContent = 'Go back to Brightforth and start again.';
+          finished('This payment was cancelled', false);
+          return;
+        }
         fields();
         button.disabled = false;
         // Stripe itself refuses the test cards with a live key, and they are not offered with one.

@@ -223,7 +223,7 @@ def payout(user, admin):
         print(f"\nFill in Stripe's form with TEST details only:\n  {url}")
         print("Phone 000 000 0000, texted code 000000, date of birth 01/01/1901, address line address_full_match,")
         print("last four of SSN 0000, routing number 110000000, account number 000123456789.")
-        print("It is fine if the page you land on at the end does not load.")
+        print("At the end Stripe brings you back to a Brightforth page.")
         webbrowser.open(url)
         input("Press Enter here once you have finished the form... ")
         for _ in range(12):

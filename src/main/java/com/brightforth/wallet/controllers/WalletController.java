@@ -376,7 +376,8 @@ public class WalletController {
             Authentication auth, HttpServletRequest request) {
         String userId = resolveUserId(request);
         String email = auth.getName();
-        Map<String, String> result = stripeDepositService.createStripeConnectLink(userId, email);
+        String base = org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromContextPath(request).build().toUriString();
+        Map<String, String> result = stripeDepositService.createStripeConnectLink(userId, email, base);
         return ResponseEntity.ok(ApiResponse.success("Stripe Connect onboarding started", result));
     }
 

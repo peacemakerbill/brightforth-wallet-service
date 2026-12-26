@@ -78,7 +78,7 @@ Currency conversion uses the Frankfurter rate, and the rate that was used stays 
 
 <img src="docs/assets/seq-card.svg" width="100%" alt="Sequence: deposit with a card">
 
-The card form is a page of this service (`/pay/stripe.html`), built on Stripe's own fields, so card numbers go straight to Stripe. It is used both to pay and to save a card, follows the style and light or dark mode chosen in the app, and offers one-tap test cards when the publishable key is a test key. A saved card is charged without a form.
+The card form is a page of this service (`/pay/stripe.html`), built on Stripe's own fields, so card numbers go straight to Stripe. It is used both to pay and to save a card, ends with a receipt, and offers one-tap test cards when the publishable key is a test key. A saved card is charged without a form.
 
 #### Adding a card, and test cards in a sandbox
 

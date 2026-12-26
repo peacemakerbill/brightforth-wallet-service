@@ -200,9 +200,9 @@ stripe:
     # Where Stripe redirects the user if their onboarding link expired/was
     # already used - your frontend should re-request a fresh link
     # (POST /wallet/stripe/connect/link) and redirect again from there.
-    refresh-url: ${STRIPE_CONNECT_REFRESH_URL:${FRONTEND_URL:http://localhost:2000}/wallet}
+    refresh-url: ${STRIPE_CONNECT_REFRESH_URL:}
     # Where Stripe redirects the user after finishing/exiting onboarding.
-    return-url: ${STRIPE_CONNECT_RETURN_URL:${FRONTEND_URL:http://localhost:2000}/wallet}
+    return-url: ${STRIPE_CONNECT_RETURN_URL:}
     # SEPARATE webhook endpoint from webhook-secret above - Dashboard to
     # Webhooks to new destination to "Listen to events on Connected accounts".
     # Covers account.updated, payout.paid, payout.failed.

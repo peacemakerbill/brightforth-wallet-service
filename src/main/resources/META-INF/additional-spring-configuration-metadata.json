@@ -401,12 +401,12 @@
 		{
 			"name": "stripe.connect.refresh-url",
 			"type": "java.lang.String",
-			"description": "Frontend URL Stripe redirects the user to if their Connect onboarding link expired, was already used, or is otherwise invalid. The frontend should request a fresh link (POST /wallet/stripe/connect/link) and redirect again from there."
+			"description": "Where Stripe redirects the user (empty uses this service's bank page) if their Connect onboarding link expired, was already used, or is otherwise invalid. The frontend should request a fresh link (POST /wallet/stripe/connect/link) and redirect again from there."
 		},
 		{
 			"name": "stripe.connect.return-url",
 			"type": "java.lang.String",
-			"description": "Frontend URL Stripe redirects the user to after finishing or exiting Connect onboarding. Reaching this URL does not guarantee onboarding fully succeeded - the frontend should call POST /wallet/stripe/connect/refresh or GET /wallet/stripe/connect/account to confirm actual status."
+			"description": "Where Stripe redirects the user (empty uses this service's bank page) after finishing or exiting Connect onboarding. Reaching this URL does not guarantee onboarding fully succeeded - the frontend should call POST /wallet/stripe/connect/refresh or GET /wallet/stripe/connect/account to confirm actual status."
 		},
 		{
 			"name": "stripe.connect.webhook-secret",

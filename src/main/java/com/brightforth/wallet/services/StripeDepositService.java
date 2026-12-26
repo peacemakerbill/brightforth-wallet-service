@@ -457,12 +457,12 @@ public class StripeDepositService {
      * the user to it immediately, not cache/re-show it.
      */
     @Transactional
-    public Map<String, String> createStripeConnectLink(String userId, String email) {
+    public Map<String, String> createStripeConnectLink(String userId, String email, String publicBase) {
         Wallet wallet = walletRepository.findByUserId(userId)
                 .orElseThrow(() -> new WalletNotFoundException("Wallet not found. Please create a wallet first."));
 
         StripeService.ConnectAccountLinkResult result = stripeService.createConnectedAccountAndOnboardingLink(
-                wallet.getStripeConnectedAccountId(), email, userId);
+                wallet.getStripeConnectedAccountId(), email, userId, publicBase);
 
         if (!result.accountId().equals(wallet.getStripeConnectedAccountId())) {
             wallet.setStripeConnectedAccountId(result.accountId());
