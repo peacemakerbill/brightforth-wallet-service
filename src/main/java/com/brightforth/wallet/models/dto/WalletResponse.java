@@ -45,4 +45,7 @@ public class WalletResponse {
 
     /** Display-only, null if hasPaypalConnected is false. Never expose the raw vault_id/customer_id here. */
     private String paypalConnectedEmail;
+
+    /** Staff lists only: the names of the providers this wallet has linked, as the finance overview counts them. */
+    private java.util.List<String> linkedAccounts;
 }

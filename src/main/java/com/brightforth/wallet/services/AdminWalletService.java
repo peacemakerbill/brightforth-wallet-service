@@ -312,6 +312,15 @@ public class AdminWalletService {
                 ? "USD" : wallet.getPreferredCurrency());
         response.setFrozen(wallet.isFrozen());
         response.setFrozenByStaff(wallet.isFrozenByStaff());
+        response.setPaypalEmail(wallet.getPaypalEmail());
+        response.setMpesaPhoneNumber(wallet.getMpesaPhoneNumber());
+        List<String> linked = new java.util.ArrayList<>();
+        if (wallet.getStripeCustomerId() != null) linked.add("Stripe");
+        if (wallet.getStripeConnectedAccountId() != null) linked.add("Stripe payouts");
+        if (wallet.getPaypalVaultId() != null) linked.add("PayPal");
+        if (wallet.getMpesaPhoneNumber() != null) linked.add("M-Pesa");
+        if (wallet.getFlutterwaveCustomerId() != null) linked.add("Flutterwave");
+        response.setLinkedAccounts(linked);
         return response;
     }
 
